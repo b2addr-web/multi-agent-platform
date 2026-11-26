@@ -1,0 +1,9 @@
+[
+  {
+    "tenant_id": "synthetic-tenant-a",
+    "requested_by": "synthetic-user",
+    "objective": "Compare synthetic quarterly sales and operating costs",
+    "expected_status": "needs_review",
+    "notes": "No real customer, financial, or external-system data."
+  }
+]
