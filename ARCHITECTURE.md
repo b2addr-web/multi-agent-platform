@@ -3,12 +3,12 @@
 ## Phase 1 decisions
 
 - Python is the system-of-record for orchestration and agent contracts.
-- OpenAI Agents SDK is isolated behind application contracts; no provider-specific code belongs in domain logic.
+- The OpenAI Agents SDK is an optional dependency. Core contracts use Python and Pydantic and load without the SDK. A future adapter will implement the provider boundary.
 - FastAPI exposes the future REST boundary.
 - PostgreSQL is the planned durable store; SQLAlchemy/asyncpg are declared but no database connection is made in Phase 1.
 - Next.js is reserved for the future web console; the frontend is intentionally not scaffolded until API contracts stabilize.
 - REST, MCP, and webhooks enter through integration adapters, never directly through agents.
-- Tenant identity is mandatory on task contracts and will be enforced again at persistence and authorization boundaries.
+- Task requests and results carry immutable tenant and task IDs. A caller can use `TaskResult.validate_for` to reject mismatched results. The future orchestration layer must invoke the check before returning or persisting results.
 
 ## Logical flow
 

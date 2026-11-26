@@ -2,10 +2,12 @@
 
 from datetime import datetime, timezone
 from enum import StrEnum
-from typing import Any, Protocol
+from typing import Annotated, Any, Protocol
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
+
+TenantId = Annotated[str, StringConstraints(min_length=1, pattern=r"^\S+$")]
 
 
 class AgentName(StrEnum):
@@ -27,8 +29,8 @@ class TaskStatus(StrEnum):
 
 
 class TaskRequest(BaseModel):
-    task_id: UUID = Field(default_factory=uuid4)
-    tenant_id: str = Field(min_length=1)
+    task_id: UUID = Field(default_factory=uuid4, frozen=True)
+    tenant_id: TenantId = Field(frozen=True)
     requested_by: str = Field(min_length=1)
     objective: str = Field(min_length=1)
     preferred_agents: list[AgentName] = Field(default_factory=list)
@@ -36,14 +38,19 @@ class TaskRequest(BaseModel):
 
 
 class TaskResult(BaseModel):
-    task_id: UUID
-    tenant_id: str
+    task_id: UUID = Field(frozen=True)
+    tenant_id: TenantId = Field(frozen=True)
     status: TaskStatus
     agent: AgentName
     output: dict[str, Any] = Field(default_factory=dict)
     sources: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     completed_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    def validate_for(self, request: TaskRequest) -> None:
+        """Reject a result outside the request's tenant or task scope."""
+        if self.tenant_id != request.tenant_id or self.task_id != request.task_id:
+            raise ValueError("Result does not match request scope")
 
 
 class Agent(Protocol):
