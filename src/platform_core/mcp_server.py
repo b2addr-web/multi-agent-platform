@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from . import __version__
 from .agents import AGENT_DEFINITIONS
-from .ai_config import AISettings, Mode, load_config
+from .ai_config import AISettings, Mode, runtime_config
 from .business import (
     WEEKLY_OBJECTIVE,
     Reviewer,
@@ -25,6 +25,8 @@ from .business import (
     business_registry,
 )
 from .contracts import AgentName, TaskRequest
+from .data_connectors import default_registry
+from .data_schema import HubSnapshot, Quality
 from .demo import demo_results
 from .intelligence import Advice, run_intelligent_report
 from .mcp_sources import SourceId, load_sources
@@ -101,6 +103,7 @@ class ReportOutput(BaseModel):
     report: WeeklyReport
     mode: Mode = Mode.DETERMINISTIC
     advice: Advice | None = None
+    lineage: dict[str, dict[str, tuple[int, ...]]] | None = None
 
 
 class ReviewOutput(BaseModel):
@@ -110,6 +113,17 @@ class ReviewOutput(BaseModel):
 
 class DemoOutput(BaseModel):
     scenarios: list[dict[str, JsonValue]]
+
+
+class ConnectorsOutput(BaseModel):
+    connectors: list[str]
+
+
+class QualityOutput(BaseModel):
+    merge_id: str
+    ready: bool
+    missing_domains: list[str]
+    sources: list[Quality]
 
 
 _CAPABILITIES = {
@@ -142,10 +156,15 @@ class AnalysisPlanner:
 
 class LocalTools:
     def __init__(
-        self, sources: Mapping[str, WeeklyRow], settings: AISettings | None = None
+        self,
+        sources: Mapping[str, WeeklyRow],
+        settings: AISettings | None = None,
+        *,
+        hub: HubSnapshot | None = None,
     ) -> None:
         self.sources = dict(sources)
         self.settings = settings or AISettings()
+        self.hub = hub
         self.agents = {
             item.name: AgentInfo(
                 agent_id=item.name,
@@ -158,6 +177,8 @@ class LocalTools:
     def _source(self, source_id: str) -> WeeklyRow:
         row = self.sources.get(source_id)
         if row is None:
+            if self.hub is not None and self.hub.id == source_id:
+                raise ToolFailure("source_quality_failed")
             raise ToolFailure("source_not_available")
         return row
 
@@ -248,17 +269,39 @@ class LocalTools:
             report=WeeklyReport.model_validate(result.report.output),
             mode=self.settings.mode,
             advice=advice,
+            lineage=self.hub.records if self.hub is not None else None,
         )
 
     async def review_report(self, args: ReviewArguments) -> ReviewOutput:
         row = self._source(args.source_id)
         findings = Reviewer.findings(
-            row, row, args.report.model_dump(), args.sources, [row.source_id]
+            row, row, args.report.model_dump(), args.sources, row.citations
         )
         return ReviewOutput(verified=not findings, findings=findings)
 
     async def run_demo(self, args: Arguments) -> DemoOutput:
         return DemoOutput(scenarios=await demo_results())
+
+    async def list_connector_types(self, args: Arguments) -> ConnectorsOutput:
+        return ConnectorsOutput(connectors=sorted(default_registry().connectors))
+
+    async def get_source_schema(self, args: SourceArguments) -> Quality:
+        if self.hub is None or args.source_id not in self.hub.reports:
+            raise ToolFailure("source_not_available")
+        return self.hub.reports[args.source_id]
+
+    def quality(self) -> QualityOutput:
+        if self.hub is None:
+            raise ToolFailure("source_not_available")
+        return QualityOutput(
+            merge_id=self.hub.id,
+            ready=self.hub.row is not None,
+            missing_domains=[domain.value for domain in self.hub.missing_domains],
+            sources=list(self.hub.reports.values()),
+        )
+
+    async def check_data_quality(self, args: Arguments) -> QualityOutput:
+        return self.quality()
 
 
 InputT = TypeVar("InputT", bound=Arguments)
@@ -342,6 +385,32 @@ async def serve(tools: LocalTools, *, timeout_seconds: float = TOOL_TIMEOUT_SECO
         ),
     )
     registered = {item.name: item for item in definitions}
+    if tools.hub is not None:
+        registered.update(
+            {
+                item.name: item
+                for item in (
+                    _tool(
+                        tools.list_connector_types,
+                        "List supported read-only connector types.",
+                        Arguments,
+                        ConnectorsOutput,
+                    ),
+                    _tool(
+                        tools.get_source_schema,
+                        "Show mapping and schema of a configured source.",
+                        SourceArguments,
+                        Quality,
+                    ),
+                    _tool(
+                        tools.check_data_quality,
+                        "Inspect configured sources without raw records.",
+                        Arguments,
+                        QualityOutput,
+                    ),
+                )
+            }
+        )
     catalog = [
         types.Tool(
             name=item.name,
@@ -354,7 +423,7 @@ async def serve(tools: LocalTools, *, timeout_seconds: float = TOOL_TIMEOUT_SECO
                 open_world_hint=False,
             ),
         )
-        for item in definitions
+        for item in registered.values()
     ]
     active = 0
 
@@ -422,28 +491,34 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ImportError:
         print("Install the optional mcp extra: uv sync --locked --extra mcp", file=sys.stderr)
         return 2
-    try:
-        if args.config is not None and (args.root is not None or args.source):
-            raise ValueError("Use one source configuration method")
-        settings, sources = (
-            load_config(args.config)
-            if args.config is not None
-            else (AISettings(), load_sources(args.root, args.source))
-        )
-    except (OSError, RuntimeError, ValueError):
-        print("Invalid MCP source configuration; check the root, IDs and JSON.", file=sys.stderr)
-        return 2
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
-    try:
+
+    async def start() -> int:
+        try:
+            if args.config is not None and (args.root is not None or args.source):
+                raise ValueError("Use one source configuration method")
+            settings, sources, hub = (
+                await runtime_config(args.config)
+                if args.config is not None
+                else (AISettings(), load_sources(args.root, args.source), None)
+            )
+        except (OSError, RuntimeError, ValueError):
+            print(
+                "Invalid MCP source configuration; check the root, IDs and JSON.", file=sys.stderr
+            )
+            return 2
         timeout = (
             TOOL_TIMEOUT_SECONDS
             if settings.mode == Mode.DETERMINISTIC
             else settings.run_timeout_seconds + 1
         )
-        asyncio.run(serve(LocalTools(sources, settings), timeout_seconds=timeout))
+        await serve(LocalTools(sources, settings, hub=hub), timeout_seconds=timeout)
+        return 0
+
+    try:
+        return asyncio.run(start())
     except KeyboardInterrupt:
         return 130
-    return 0
 
 
 if __name__ == "__main__":

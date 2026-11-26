@@ -1,0 +1,28 @@
+[hub]
+id = "weekly-postgres"
+week = "2026-W47"
+root = "hub"
+
+[[hub.sources]]
+id = "sales-sheet"
+kind = "excel"
+domain = "sales"
+path = "sales.xlsx"
+sheet = "Sales"
+columns = { record_id = "Sale ID", date = "Day", currency = "CCY", orders = "Orders", revenue_halalas = "Revenue" }
+
+[[hub.sources]]
+id = "finance-pg"
+kind = "postgres"
+domain = "finance"
+pg_host = "127.0.0.1"
+pg_database = "synthetic_demo"
+pg_user_env = "HUB_PG_USER"
+pg_password_env = "HUB_PG_PASSWORD"
+table = "weekly_finance"
+
+[[hub.sources]]
+id = "marketing-file"
+kind = "json"
+domain = "marketing"
+path = "marketing.json"

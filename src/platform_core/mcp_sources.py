@@ -19,7 +19,7 @@ _COMPONENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_. -]{0,99}")
 _DEVICE = re.compile(r"(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:[. ].*)?", re.IGNORECASE)
 
 
-def _relative_parts(relative: str) -> list[str]:
+def _relative_parts(relative: str, suffixes: tuple[str, ...] = (".json",)) -> list[str]:
     parts = relative.split("/")
     if (
         len(parts) > 12
@@ -27,7 +27,7 @@ def _relative_parts(relative: str) -> list[str]:
             not _COMPONENT.fullmatch(part) or part.endswith((".", " ")) or _DEVICE.fullmatch(part)
             for part in parts
         )
-        or not parts[-1].lower().endswith(".json")
+        or not parts[-1].lower().endswith(suffixes)
     ):
         raise ValueError("Invalid source path")
     return parts
@@ -38,16 +38,16 @@ def _check_file(info: os.stat_result) -> None:
         raise ValueError("Source must be a regular, unlinked file")
 
 
-def _read_descriptor(fd: int) -> bytes:
+def _read_descriptor(fd: int, limit: int) -> bytes:
     _check_file(os.fstat(fd))
     with os.fdopen(os.dup(fd), "rb") as stream:
-        payload = stream.read(MAX_INPUT_BYTES + 1)
-    if len(payload) > MAX_INPUT_BYTES:
+        payload = stream.read(limit + 1)
+    if len(payload) > limit:
         raise ValueError("Source exceeds byte limit")
     return payload
 
 
-def _posix_read(root: Path, parts: list[str]) -> bytes:
+def _posix_read(root: Path, parts: list[str], limit: int) -> bytes:
     # Relative opens through verified directory descriptors prevent link-swap races.
     directory_flag: int = getattr(os, "O_DIRECTORY")
     nofollow: int = getattr(os, "O_NOFOLLOW")
@@ -62,14 +62,14 @@ def _posix_read(root: Path, parts: list[str]) -> bytes:
             directory = child
         file = os.open(parts[-1], os.O_RDONLY | nofollow | nonblock, dir_fd=directory)
         try:
-            return _read_descriptor(file)
+            return _read_descriptor(file, limit)
         finally:
             os.close(file)
     finally:
         os.close(directory)
 
 
-def _windows_read(root: Path, parts: list[str]) -> bytes:
+def _windows_read(root: Path, parts: list[str], limit: int) -> bytes:
     if sys.platform != "win32":
         raise OSError("Windows required")
     import ctypes
@@ -95,7 +95,21 @@ def _windows_read(root: Path, parts: list[str]) -> bytes:
             expected
         ):
             raise ValueError("Source handle is outside the configured path")
-        return _read_descriptor(stream.fileno())
+        return _read_descriptor(stream.fileno(), limit)
+
+
+def read_local_source(
+    root: Path,
+    relative: str,
+    suffixes: tuple[str, ...],
+    limit: int,
+) -> bytes:
+    root = root.resolve(strict=True)
+    if not root.is_dir() or (sys.platform == "win32" and root.drive.startswith("\\\\")):
+        raise ValueError("A local source directory is required")
+    parts = _relative_parts(relative, suffixes)
+    read = _windows_read if sys.platform == "win32" else _posix_read
+    return read(root, parts, limit)
 
 
 def load_sources(root: Path | None, entries: Sequence[str]) -> dict[str, WeeklyRow]:
@@ -111,11 +125,13 @@ def load_sources(root: Path | None, entries: Sequence[str]) -> dict[str, WeeklyR
         source_id, separator, relative = entry.partition("=")
         if not separator or not re.fullmatch(SOURCE_PATTERN, source_id) or source_id in sources:
             raise ValueError("Invalid or duplicate source identifier")
-        parts = _relative_parts(relative)
-        read = _windows_read if sys.platform == "win32" else _posix_read
-        row = WeeklyRow.model_validate_json(read(root, parts))
-        if row.source_id != source_id or not re.fullmatch(
-            r"\d{4}-W(0[1-9]|[1-4]\d|5[0-3])", row.week
+        row = WeeklyRow.model_validate_json(
+            read_local_source(root, relative, (".json",), MAX_INPUT_BYTES)
+        )
+        if (
+            "lineage" in row.model_fields_set
+            or row.source_id != source_id
+            or not re.fullmatch(r"\d{4}-W(0[1-9]|[1-4]\d|5[0-3])", row.week)
         ):
             raise ValueError("Source identifier or week does not match the supported schema")
         sources[source_id] = row

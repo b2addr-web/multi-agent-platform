@@ -1,0 +1,27 @@
+[hub]
+id = "weekly-network"
+week = "2026-W47"
+root = "hub"
+allowed_origins = ["http://127.0.0.1:8765", "http://127.0.0.1:8766"]
+
+[[hub.sources]]
+id = "sales-api"
+kind = "rest"
+domain = "sales"
+url = "http://127.0.0.1:8765/weekly-sales"
+# token_env = "HUB_REST_TOKEN"
+
+[[hub.sources]]
+id = "finance-file"
+kind = "csv"
+domain = "finance"
+path = "finance.csv"
+columns = { record_id = "entry_id", date = "posted_on", currency = "ccy", operating_cost_halalas = "cost" }
+
+[[hub.sources]]
+id = "marketing-mcp"
+kind = "mcp"
+domain = "marketing"
+url = "http://127.0.0.1:8766/mcp"
+tool = "weekly_marketing"
+# token_env = "HUB_MCP_TOKEN"

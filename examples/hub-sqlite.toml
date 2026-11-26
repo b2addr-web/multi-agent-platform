@@ -1,0 +1,25 @@
+[hub]
+id = "weekly-sqlite"
+week = "2026-W47"
+root = "hub"
+
+[[hub.sources]]
+id = "sales-sheet"
+kind = "excel"
+domain = "sales"
+path = "sales.xlsx"
+sheet = "Sales"
+columns = { record_id = "Sale ID", date = "Day", currency = "CCY", orders = "Orders", revenue_halalas = "Revenue" }
+
+[[hub.sources]]
+id = "finance-db"
+kind = "sqlite"
+domain = "finance"
+path = "demo.sqlite"
+table = "finance"
+
+[[hub.sources]]
+id = "marketing-file"
+kind = "json"
+domain = "marketing"
+path = "marketing.json"

@@ -1,0 +1,25 @@
+[hub]
+id = "weekly-hub"
+week = "2026-W47"
+root = "hub"
+
+[[hub.sources]]
+id = "sales-sheet"
+kind = "excel"
+domain = "sales"
+path = "sales.xlsx"
+sheet = "Sales"
+columns = { record_id = "Sale ID", date = "Day", currency = "CCY", orders = "Orders", revenue_halalas = "Revenue" }
+
+[[hub.sources]]
+id = "finance-file"
+kind = "csv"
+domain = "finance"
+path = "finance.csv"
+columns = { record_id = "entry_id", date = "posted_on", currency = "ccy", operating_cost_halalas = "cost" }
+
+[[hub.sources]]
+id = "marketing-file"
+kind = "json"
+domain = "marketing"
+path = "marketing.json"

@@ -31,7 +31,9 @@
 
 ## Local data, persistence, and model integrations
 
-- Expand JSON support and add CSV, Excel, REST API, MCP client, SQL database, and signed webhook adapters
+- [x] Read-only Excel, CSV, JSON, REST, SQLite, PostgreSQL, and external MCP connectors with quality checks and lineage
+- [ ] Exercise PostgreSQL against a provisioned local instance and test approved external HTTPS endpoints
+- [ ] Signed webhook adapters
 - Add SQLite when durable state is needed and preserve PostgreSQL as an optional backend
 - [x] Optional Ollama, OpenAI, Anthropic, Gemini, and compatible model transports with schema and budget checks
 - [ ] Live cloud verification using user-owned accounts only when explicitly approved

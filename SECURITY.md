@@ -17,6 +17,8 @@ The MCP server uses local stdio only and binds no socket. The operator selects u
 
 Model calls are disabled by default. The process owner can opt into model-assisted reports with a startup config. Cloud mode requires explicit aggregate-sharing consent and a separate vendor key; Ollama targets an IP loopback address. The model receives scoped aggregates and allowlisted decision labels, and its output passes schema and code checks. Tool arguments cannot supply credentials, model endpoints, prompts, or filesystem paths. Secrets and provider response bodies are kept out of application logs.
 
+The hub accepts only configured source IDs and paths. It caps inputs at 4 MiB per file, 512 KiB per network response, 1,000 rows and 32 columns per source. It preflights XLSX archives and XML and refuses formulas and external/active content. SQLite reads an in-memory snapshot with query-only and authorizer checks. PostgreSQL uses a loopback connection, a read-only transaction, fixed SELECT statements, and a limited role. REST and outbound MCP enforce an exact URL and configured IP origin with redirects and environment proxies disabled. External MCP read-only hints require operator trust. Diagnostics never include record values or credentials.
+
 The server caps concurrent tool execution at four calls and uses a five-second default call limit. Opt-in AI runs use their configured model and run deadlines. Application failures use fixed codes and logs go to stderr. SDK-level protocol behavior is distinct from application validation. Review a client's cloud and sharing policies before making local data available through it.
 
 ## Reporting vulnerabilities | الإبلاغ عن الثغرات

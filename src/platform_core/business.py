@@ -27,6 +27,16 @@ class WeeklyRow(BaseModel):
     operating_cost_halalas: StrictInt
     campaign_spend_halalas: StrictInt
     conversions: StrictInt
+    # Physical source IDs for each metric. Legacy snapshots use their own source ID.
+    lineage: dict[str, tuple[str, ...]] | None = None
+
+    @property
+    def citations(self) -> list[str]:
+        return (
+            sorted({source for sources in self.lineage.values() for source in sources})
+            if self.lineage
+            else [self.source_id]
+        )
 
 
 class WeeklyReport(BaseModel):
@@ -109,7 +119,7 @@ class DataWorker:
         revision: int,
     ) -> TaskResult:
         row = self.source.read(request.tenant_id)
-        return _result(request, AgentName.DATA, row.model_dump(), [row.source_id])
+        return _result(request, AgentName.DATA, row.model_dump(), row.citations)
 
 
 @dataclass(frozen=True)
@@ -141,7 +151,12 @@ class AnalysisWorker:
             case _:
                 raise ValueError("Invalid analysis agent")
         output.update(week=row.week, currency=row.currency)
-        return _result(request, self.agent, output, [row.source_id])
+        metric_sources = (
+            sorted({source for key in output for source in row.lineage.get(key, ())})
+            if row.lineage
+            else row.citations
+        )
+        return _result(request, self.agent, output, metric_sources)
 
 
 @dataclass(frozen=True)
@@ -205,8 +220,8 @@ class Reviewer:
         findings = []
         if (
             snapshot != trusted
-            or report_sources != [trusted.source_id]
-            or snapshot_sources != [trusted.source_id]
+            or report_sources != trusted.citations
+            or snapshot_sources != trusted.citations
         ):
             findings.append(Finding.SOURCE)
         try:

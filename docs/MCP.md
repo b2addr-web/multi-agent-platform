@@ -31,6 +31,8 @@ Edit the placeholders in a copy of the sample. Merge it into the relevant config
 
 See the [official references and distinctions](MCP-COMPATIBILITY.md). These examples do not configure any cloud endpoint, tunnel, client account, or plugin publication.
 
+An operator can point `--config` at a [data hub profile](DATA-HUB.md). The nine tools remain available, and the hub adds three diagnostics for connector types, source schema and data quality. It does not accept client-directed source edits or refresh.
+
 ## Try the tools
 
 1. Call `list_agents` and `get_agent_info` with `{"agent_id":"reviewer"}` to inspect the roles and their effective capabilities.

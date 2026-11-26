@@ -10,7 +10,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from .agents import agent_names
-from .ai_config import load_config
+from .ai_config import runtime_config
 from .business import (
     MAX_INPUT_BYTES,
     WEEKLY_OBJECTIVE,
@@ -32,7 +32,10 @@ def read_weekly_row(path: Path) -> WeeklyRow:
         payload = stream.read(MAX_INPUT_BYTES + 1)
     if len(payload) > MAX_INPUT_BYTES:
         raise ValueError("Input exceeds 64 KiB")
-    return WeeklyRow.model_validate_json(payload)
+    row = WeeklyRow.model_validate_json(payload)
+    if "lineage" in row.model_fields_set:
+        raise ValueError("Only the hub assigns physical lineage")
+    return row
 
 
 async def weekly_report(row: WeeklyRow) -> int:
@@ -62,13 +65,13 @@ async def weekly_report(row: WeeklyRow) -> int:
 
 async def configured_report(path: Path, source_id: str) -> int:
     try:
-        settings, sources = load_config(path)
+        settings, sources, hub = await runtime_config(path)
         arguments = SourceArguments(source_id=source_id)
     except (OSError, RuntimeError, ValueError):
         print("Invalid configuration or source identifier.", file=sys.stderr)
         return 2
     try:
-        report = await LocalTools(sources, settings).generate_business_report(arguments)
+        report = await LocalTools(sources, settings, hub=hub).generate_business_report(arguments)
     except ToolFailure as exc:
         print(str(exc), file=sys.stderr)
         return 1
@@ -79,10 +82,25 @@ async def configured_report(path: Path, source_id: str) -> int:
     return 0
 
 
+async def inspect_hub(path: Path) -> int:
+    try:
+        settings, sources, hub = await runtime_config(path)
+    except (OSError, RuntimeError, ValueError):
+        print("Invalid hub configuration.", file=sys.stderr)
+        return 2
+    if hub is None:
+        print("A hub configuration is required.", file=sys.stderr)
+        return 2
+    print(LocalTools(sources, settings, hub=hub).quality().model_dump_json())
+    return 0 if hub.row is not None else 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the local multi-agent reporting workflow.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("demo", help="Run the two-tenant synthetic scenarios.")
+    quality = commands.add_parser("quality", help="Inspect configured sources without raw records.")
+    quality.add_argument("--config", type=Path, required=True)
     weekly = commands.add_parser("weekly", help="Review a weekly snapshot from a local JSON file.")
     selection = weekly.add_mutually_exclusive_group(required=True)
     selection.add_argument("--input", type=Path)
@@ -92,6 +110,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "demo":
         asyncio.run(run_demo())
         return 0
+    if args.command == "quality":
+        return asyncio.run(inspect_hub(args.config))
     if args.config is not None:
         if not args.source:
             parser.error("--config requires --source")

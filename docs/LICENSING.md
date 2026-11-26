@@ -29,4 +29,6 @@ The default CLI has no dependency on the model SDK or HTTP extras. The optional 
 
 The optional AI extra uses the existing HTTPX dependency for REST requests. Model weights and Ollama are external runtime components and are not bundled. Review each selected model's distribution terms independently. [Qwen2.5 0.5B model card](https://ollama.com/library/qwen2.5:0.5b)
 
+The optional Excel extra adds openpyxl (MIT), its et-xmlfile dependency (MIT), and defusedxml (PSF). The hub uses the existing HTTPX, MCP SDK, and asyncpg extras for network and PostgreSQL access. [openpyxl package metadata](https://pypi.org/project/openpyxl/3.1.5/)
+
 Before distributing any package or image, verify the shipped license texts, platform-specific wheels and native components, and preserve notices as required. Review the Docker Python base and OS packages separately. For any distributed MPL-covered files, review file-level source and notice obligations. Windows package metadata alone does not cover those release artifacts. [MPL FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/)

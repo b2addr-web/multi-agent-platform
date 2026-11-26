@@ -1,5 +1,12 @@
 # Changelog | سجل التغييرات
 
+## Unreleased — Data integration hub
+
+- Added seven read-only connectors, weekly normalization and blocking quality diagnostics.
+- Added physical record lineage, mixed-source review, and three MCP hub diagnostics.
+
+أُضيف دمج مصادر المبيعات والمالية والتسويق، وتتبع سجلات المؤشرات، وتشخيص الجودة دون تعديل الملفات الأصلية.
+
 ## Unreleased — Optional model intelligence
 
 - Added configuration for deterministic, local Ollama, explicit cloud, and simulated report execution.

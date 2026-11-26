@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .business import WeeklyRow
 from .contracts import AgentName
+from .data_hub import load_hub
+from .data_schema import HubSettings, HubSnapshot
 from .mcp_sources import load_sources
 from .model_transport import ProviderName, resolve_endpoint
 
@@ -73,21 +75,45 @@ class Config(BaseModel):
 
     ai: AISettings = Field(default_factory=AISettings)
     sources: SourceSettings = Field(default_factory=SourceSettings)
+    hub: HubSettings | None = None
 
 
-def load_config(path: Path) -> tuple[AISettings, dict[str, WeeklyRow]]:
+def _read_config(path: Path) -> tuple[Config, Path, AISettings]:
     with path.open("rb") as stream:
         payload = stream.read(32769)
     if len(payload) > 32768:
         raise ValueError("Configuration exceeds 32 KiB")
     parent = path.resolve().parent
     config = Config.model_validate(tomllib.loads(payload.decode("utf-8")))
-    root = parent / config.sources.root if config.sources.root is not None else None
     instructions = config.ai.instructions_dir
     settings = config.ai.model_copy(
         update={"instructions_dir": parent / instructions if instructions is not None else None}
     )
-    return settings, load_sources(root, config.sources.entries)
+    return config, parent, settings
+
+
+def _legacy(config: Config, parent: Path) -> dict[str, WeeklyRow]:
+    root = parent / config.sources.root if config.sources.root is not None else None
+    return load_sources(root, config.sources.entries)
+
+
+def load_config(path: Path) -> tuple[AISettings, dict[str, WeeklyRow]]:
+    config, parent, settings = _read_config(path)
+    if config.hub is not None:
+        raise ValueError("Hub configuration requires the async loader")
+    return settings, _legacy(config, parent)
+
+
+async def runtime_config(
+    path: Path,
+) -> tuple[AISettings, dict[str, WeeklyRow], HubSnapshot | None]:
+    config, parent, settings = _read_config(path)
+    if config.hub is None:
+        return settings, _legacy(config, parent), None
+    if config.sources.entries or config.sources.root is not None:
+        raise ValueError("Choose either the source list or the hub")
+    hub = await load_hub(config.hub, parent)
+    return settings, {hub.id: hub.row} if hub.row is not None else {}, hub
 
 
 def load_instructions(directory: Path | None) -> dict[AgentName, str]:
