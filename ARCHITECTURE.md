@@ -5,7 +5,7 @@
 - Python is the system-of-record for orchestration and agent contracts.
 - The optional OpenAI adapter implements the same intent interface as the Fake Provider. The manager maps a recognized intent to a server-owned plan. The current plan covers the weekly business report using the synthetic snapshot's week and fixed analysis scope.
 - The CLI loads a bounded JSON snapshot selected explicitly by the operator and creates a local principal. Docker is an optional packaging path. The FastAPI health interface remains an optional compatibility surface.
-- MCP is a planned primary interface alongside CLI. The server will wrap the workflow boundary and begin with local stdio. Future data adapters for files, REST, MCP, SQL, and webhooks will normalize inputs before business workers receive them.
+- MCP wraps the same workflow boundary as the CLI and runs over local stdio. It loads a bounded snapshot set at startup and accepts source IDs rather than file paths. Future data adapters for files, REST, MCP, SQL, and webhooks will normalize inputs before business workers receive them.
 - Execution state remains in memory. Use SQLite when persistence is added for local workflows, with PostgreSQL retained as an optional backend for adopters who need a shared store.
 - Web hosting, Next.js, subscriptions, and payments are outside the local-first roadmap. The preceding commercial roadmap did not have implementations for them.
 - The runtime registry maps agent IDs to planners or workers. New trusted workers and plans can be registered without scheduler changes. Workers receive only their scoped request and the declared dependencies' results.
@@ -33,4 +33,4 @@ The reviewer checks the draft against the scoped input snapshot, validates repor
 
 ## ملخص المعمارية
 
-تقرأ واجهة الطرفية ملفًا محليًا محددًا وتُنشئ هوية تنفيذ محلية، ثم يوجّه المدير الوكلاء وفق الاعتماديات والحدود الحالية. يتحقق المراجع من اتساق التقرير مع لقطة البيانات المختارة. تبقى حالة التنفيذ في الذاكرة. سيشارك خادم MCP واجهة المحرك نفسها ويبدأ باتصال محلي عبر `stdio`. يُضاف SQLite عند الحاجة إلى حفظ الحالة، ويظل PostgreSQL خيارًا للتشغيل المشترك.
+تقرأ واجهة الطرفية ملفًا محليًا محددًا وتُنشئ هوية تنفيذ محلية، ثم يوجّه المدير الوكلاء وفق الاعتماديات والحدود الحالية. يتحقق المراجع من اتساق التقرير مع لقطة البيانات المختارة. تبقى حالة التنفيذ في الذاكرة. يستخدم خادم MCP واجهة المحرك نفسها عبر `stdio` ويقصر القراءة على مصادر الإقلاع المحددة. يُضاف SQLite عند الحاجة إلى حفظ الحالة، ويظل PostgreSQL خيارًا للتشغيل المشترك.

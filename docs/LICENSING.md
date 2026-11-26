@@ -25,6 +25,6 @@ Reviewed license metadata for the installed Windows Python environment with all 
 | Development and build | pip-audit, pathspec, Hatchling | Apache-2.0, MPL-2.0, MIT respectively |
 | Tooling | uv | MIT OR Apache-2.0 |
 
-The default CLI has no dependency on the model SDK or HTTP extras. The OpenAI SDK pulls MCP as an optional transitive dependency. A future MCP server should declare its SDK directly at its own boundary.
+The default CLI has no dependency on the model SDK or HTTP extras. The optional MCP server declares the official MIT-licensed `mcp==2.3.0` SDK directly. The same version was already resolved transitively via the OpenAI extra. [Official SDK release](https://github.com/modelcontextprotocol/python-sdk/releases/tag/v2.3.0)
 
 Before distributing any package or image, verify the shipped license texts, platform-specific wheels and native components, and preserve notices as required. Review the Docker Python base and OS packages separately. For any distributed MPL-covered files, review file-level source and notice obligations. Windows package metadata alone does not cover those release artifacts. [MPL FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/)

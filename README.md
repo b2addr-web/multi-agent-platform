@@ -39,4 +39,8 @@ uv run --no-sync pip-audit -r .venv/audit-requirements.txt --no-deps --disable-p
 
 The existing health interface is available via `uv sync --locked --extra http` and `uv run --no-sync uvicorn platform_core.api:app --host 127.0.0.1 --port 8000`. It exposes health and API documentation. The optional OpenAI adapter is available to Python integrators via the `openai` extra and requires explicit credentials. The CLI uses the offline Fake Provider.
 
+## Local MCP
+
+Install the optional extra with `uv sync --locked --extra mcp`. A compatible client can launch `python -m platform_core.mcp_server` over stdio. See the [MCP setup guide](docs/MCP.md) for client templates and source configuration.
+
 See [MCP compatibility](docs/MCP-COMPATIBILITY.md), [Contributing](CONTRIBUTING.md), [Security](SECURITY.md), [Changelog](CHANGELOG.md), and the [license proposal](docs/LICENSING.md).

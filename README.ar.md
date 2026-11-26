@@ -35,4 +35,10 @@ uv run --no-sync ruff check .
 uv run --no-sync mypy
 ```
 
-يبقى FastAPI اختياريًا لنقاط الصحة والتوثيق، ومحوّل OpenAI اختياريًا لمستخدمي واجهة Python. خادم MCP مرحلة مستقلة بعد المراجعة. راجع [توافق عملاء MCP](docs/MCP-COMPATIBILITY.md)، و[المساهمة](CONTRIBUTING.md)، و[الأمان](SECURITY.md)، و[سجل التغييرات](CHANGELOG.md)، و[مقترح الرخصة](docs/LICENSING.md).
+يبقى FastAPI اختياريًا لنقاط الصحة والتوثيق، ومحوّل OpenAI اختياريًا لمستخدمي واجهة Python.
+
+## MCP المحلي
+
+ثبّت الإضافة الاختيارية عبر `uv sync --locked --extra mcp`. يطلق العميل المتوافق `python -m platform_core.mcp_server` عبر `stdio`. راجع [دليل الإعداد](docs/MCP.md#التشغيل-بالعربية) لاختيار مصادر البيانات وإعداد العميل.
+
+راجع [توافق عملاء MCP](docs/MCP-COMPATIBILITY.md)، و[المساهمة](CONTRIBUTING.md)، و[الأمان](SECURITY.md)، و[سجل التغييرات](CHANGELOG.md)، و[مقترح الرخصة](docs/LICENSING.md).

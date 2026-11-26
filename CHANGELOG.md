@@ -1,5 +1,12 @@
 # Changelog | سجل التغييرات
 
+## Unreleased — Local MCP
+
+- Added nine read-only MCP tools over stdio using the optional official SDK.
+- Added startup snapshot allowlists, bounded calls, configuration samples, and protocol tests.
+
+أضيف خادم MCP محلي وتسع أدوات قراءة وتحليل، مع حصر مصادر البيانات واختبارات بروتوكول فعلية.
+
 ## Unreleased — Local-first foundation
 
 - Added the `multi-agent` CLI for the synthetic demonstration and reviewed local JSON reports.

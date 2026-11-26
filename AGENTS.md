@@ -1,6 +1,6 @@
 # Contributor and agent guidance
 
-- The current scope is the local-first foundation. Implement the MCP server after review. Public distribution and remote execution endpoints require maintainer approval.
+- The current scope is the local-first foundation and the stdio MCP server. Public distribution, remote endpoints, and subsequent phases require maintainer approval.
 - Keep domain contracts provider-neutral. Put SDK, REST, MCP, and webhook details in adapters.
 - Preserve tenant isolation in every new request, event, query, and test.
 - Add or update tests with every behavior change; do not claim a test passed unless it was executed.

@@ -1,0 +1,5 @@
+[mcp_servers.multi-agent-local]
+command = "/absolute/path/to/.venv/bin/python"
+args = ["-m", "platform_core.mcp_server", "--root", "/absolute/path/to/examples", "--source", "example-weekly=weekly.json"]
+startup_timeout_sec = 15
+tool_timeout_sec = 10

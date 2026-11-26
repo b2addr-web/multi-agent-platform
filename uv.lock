@@ -877,6 +877,9 @@ http = [
     { name = "fastapi" },
     { name = "uvicorn", extra = ["standard"] },
 ]
+mcp = [
+    { name = "mcp" },
+]
 openai = [
     { name = "openai-agents" },
 ]
@@ -890,6 +893,7 @@ requires-dist = [
     { name = "asyncpg", marker = "extra == 'postgres'", specifier = ">=0.30,<1.0" },
     { name = "fastapi", marker = "extra == 'http'", specifier = "==0.165.0" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.28,<1" },
+    { name = "mcp", marker = "extra == 'mcp'", specifier = "==2.3.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.14,<3" },
     { name = "openai-agents", marker = "extra == 'openai'", specifier = "==0.26.0" },
     { name = "pip-audit", marker = "extra == 'dev'", specifier = ">=2.9,<3" },
@@ -899,7 +903,7 @@ requires-dist = [
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'postgres'", specifier = ">=2.0,<3.0" },
     { name = "uvicorn", extras = ["standard"], marker = "extra == 'http'", specifier = ">=0.34,<1.0" },
 ]
-provides-extras = ["http", "openai", "postgres", "dev"]
+provides-extras = ["http", "mcp", "openai", "postgres", "dev"]
 
 [[package]]
 name = "mypy"

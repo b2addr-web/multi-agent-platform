@@ -23,9 +23,10 @@
 - [x] Bilingual quickstart, license proposal, and MCP transport compatibility research
 - [ ] Approve the license, validate distribution notices, and authorize publication separately
 
-## MCP server (next, after review)
+## MCP server (Phase 3)
 
-- Local stdio, read-only tools, explicit configured data sources, and interoperability tests
+- Local stdio, nine read-only tools, explicit configured snapshots, and official SDK integration tests
+- Local Codex discovery verified; desktop client interoperability and Linux CI verification remain open
 - Optional Streamable HTTP after authenticated, scoped remote operation and isolation are verified
 
 ## Local data, persistence, and model integrations
@@ -39,4 +40,4 @@ Hosted UI, billing, and subscriptions are retired product requirements.
 
 ## ملخص خارطة الطريق
 
-اكتمل أساس التشغيل المحلي عبر CLI ومثال JSON، وأُضيف تعريف Docker اختياري. تبدأ المرحلة التالية بعد المراجعة بخادم MCP محلي للقراءة، مع اختبارات توافق العملاء. تليها موصلات البيانات، والتخزين المحلي عند الحاجة، ومحوّلات النماذج المحلية والخارجية. نشر المشروع واعتماد الرخصة قراران منفصلان.
+اكتمل أساس التشغيل المحلي وخادم MCP عبر `stdio`. تظل اختبارات بقية العملاء وGitHub CI مفتوحة. تلي هذه المرحلة بعد المراجعة موصلات البيانات، والتخزين المحلي عند الحاجة، ومحوّلات النماذج المحلية والخارجية. نشر المشروع واعتماد الرخصة قراران منفصلان.

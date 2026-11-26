@@ -1,6 +1,6 @@
 # MCP client compatibility | توافق عملاء MCP
 
-Documentation reviewed on 2026-11-26. This matrix describes the clients' documented transports. Project-level interoperability tests are pending the implementation of the MCP server.
+Documentation reviewed on 2026-11-26. This matrix describes the clients' documented transports. The local server and configuration templates are in the [setup guide](MCP.md).
 
 | Client | Local connection | Remote connection | Official reference |
 | --- | --- | --- | --- |
@@ -12,6 +12,6 @@ Documentation reviewed on 2026-11-26. This matrix describes the clients' documen
 | VS Code with Copilot | stdio command launched by VS Code in the applicable environment | Streamable HTTP and legacy SSE. VS Code also documents local HTTP endpoints and OS sockets or pipes. | [VS Code MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) |
 | Other MCP clients | Standard stdio where implemented | Standard Streamable HTTP where implemented. Check the negotiated protocol revision. | [MCP transport specification](https://modelcontextprotocol.io/specification/latest/basic/transports) |
 
-Start with stdio and a small read-only tool surface. Reuse the existing workflow and require the user to configure allowed data sources before starting the process. Tool arguments should use configured source IDs. Reserve stdout for protocol frames and stderr for redacted operational messages. Test with an SDK client and at least one real local client. Evaluate Streamable HTTP separately with authenticated identity, authorization, TLS, origin checks, limits, and isolation appropriate to the deployment.
+The official SDK client on Windows exercised all nine tools via stdio in automatic and legacy protocol modes. Codex CLI 0.171.0-alpha.13 app-server discovered all nine tools using a per-process configuration override. That check covered discovery only. Claude Desktop, Claude Code, VS Code with Copilot, and ChatGPT plugin flows were not tested on this machine. Streamable HTTP remains outside this implementation.
 
-الأولوية لخادم محلي عبر `stdio` مع أدوات قراءة محدودة ومصادر بيانات يختارها المشغّل. يختلف مسار ChatGPT على الويب عن إضافات سطح المكتب. وقد تستخدم بعض التطبيقات نماذج سحابية حتى عند تشغيل عملية MCP على الجهاز، لذا راجع سياسة العميل قبل إتاحة نتائج حساسة له. يتطلب دعم الاتصال البعيد اختبارات مستقلة للمصادقة والصلاحيات والعزل.
+يعمل الخادم محليًا عبر `stdio`. اختُبرت الأدوات بعميل SDK الرسمي، واختُبر اكتشافها عبر Codex CLI المحلي. يختلف مسار ChatGPT على الويب عن إضافات سطح المكتب. وقد تستخدم بعض التطبيقات نماذج سحابية حتى عند تشغيل عملية MCP على الجهاز، لذا راجع سياسة العميل قبل إتاحة نتائج حساسة له. يتطلب دعم الاتصال البعيد اختبارات مستقلة للمصادقة والصلاحيات والعزل.

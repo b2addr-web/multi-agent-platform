@@ -13,6 +13,7 @@ from .workflow import Finding, Plan, Registry, ScopeError, Step
 WEEKLY_OBJECTIVE = (
     "Analyze company performance and generate a comprehensive weekly business report."
 )
+MAX_INPUT_BYTES = 64 * 1024
 
 
 class WeeklyRow(BaseModel):
@@ -182,15 +183,34 @@ class Reviewer:
         trusted = self.source.read(request.tenant_id)
         snapshot = WeeklyRow.model_validate(inputs["data"].output)
         draft = inputs["report"]
+        findings = self.findings(
+            trusted, snapshot, draft.output, draft.sources, inputs["data"].sources
+        )
+        return _result(
+            request,
+            AgentName.REVIEWER,
+            {"findings": findings},
+            [],
+            TaskStatus.NEEDS_REVIEW if findings else TaskStatus.SUCCEEDED,
+        )
+
+    @staticmethod
+    def findings(
+        trusted: WeeklyRow,
+        snapshot: WeeklyRow,
+        report_data: dict[str, object],
+        report_sources: list[str],
+        snapshot_sources: list[str],
+    ) -> list[Finding]:
         findings = []
         if (
             snapshot != trusted
-            or draft.sources != [trusted.source_id]
-            or inputs["data"].sources != [trusted.source_id]
+            or report_sources != [trusted.source_id]
+            or snapshot_sources != [trusted.source_id]
         ):
             findings.append(Finding.SOURCE)
         try:
-            report = WeeklyReport.model_validate(draft.output)
+            report = WeeklyReport.model_validate(report_data)
         except ValidationError:
             findings.append(Finding.SCHEMA)
         else:
@@ -212,13 +232,7 @@ class Reviewer:
                 != trusted.revenue_halalas
             ):
                 findings.append(Finding.PROFIT)
-        return _result(
-            request,
-            AgentName.REVIEWER,
-            {"findings": findings},
-            [],
-            TaskStatus.NEEDS_REVIEW if findings else TaskStatus.SUCCEEDED,
-        )
+        return findings
 
 
 def business_registry(

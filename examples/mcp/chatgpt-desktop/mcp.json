@@ -1,0 +1,10 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "multi-agent-local": {
+      "type": "stdio",
+      "command": "/absolute/path/to/.venv/bin/python",
+      "args": ["-m", "platform_core.mcp_server", "--root", "/absolute/path/to/examples", "--source", "example-weekly=weekly.json"]
+    }
+  }
+}

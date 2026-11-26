@@ -1,0 +1,417 @@
+"""Local read-only MCP transport backed by the existing workflow and reviewer."""
+
+import argparse
+import asyncio
+import logging
+import sys
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+from pathlib import Path
+from typing import Annotated, Literal, TypeVar
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
+
+from . import __version__
+from .agents import AGENT_DEFINITIONS
+from .business import (
+    WEEKLY_OBJECTIVE,
+    Reviewer,
+    SyntheticSource,
+    WeeklyReport,
+    WeeklyRow,
+    business_registry,
+)
+from .contracts import AgentName, TaskRequest
+from .demo import demo_results
+from .mcp_sources import SourceId, load_sources
+from .providers import FakeProvider, ModelBudget, ModelReply
+from .workflow import (
+    Finding,
+    Limits,
+    Plan,
+    Principal,
+    Registry,
+    Snapshot,
+    State,
+    Step,
+    WorkflowEngine,
+)
+
+TOOL_TIMEOUT_SECONDS = 5.0
+MAX_CONCURRENT_CALLS = 4
+Analysis = Literal[AgentName.SALES, AgentName.FINANCE, AgentName.MARKETING]
+_LOG = logging.getLogger(__name__)
+
+
+class Arguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class AgentArguments(Arguments):
+    agent_id: AgentName
+
+
+class SourceArguments(Arguments):
+    source_id: SourceId
+
+
+class ReviewArguments(SourceArguments):
+    report: WeeklyReport
+    sources: Annotated[list[SourceId], Field(max_length=16)]
+
+
+class AgentInfo(BaseModel):
+    agent_id: AgentName
+    responsibility: str
+    capabilities: tuple[str, ...]
+
+
+class AgentsOutput(BaseModel):
+    agents: list[AgentInfo]
+
+
+class SourceInfo(BaseModel):
+    source_id: SourceId
+    week: str
+    currency: Literal["SAR"]
+
+
+class SourcesOutput(BaseModel):
+    sources: list[SourceInfo]
+
+
+class AnalysisOutput(BaseModel):
+    execution_id: UUID
+    agent_id: Analysis
+    sources: list[SourceId]
+    week: str
+    currency: Literal["SAR"]
+    metrics: dict[str, int]
+
+
+class ReportOutput(BaseModel):
+    execution_id: UUID
+    agents: list[AgentName]
+    sources: list[SourceId]
+    report: WeeklyReport
+    mode: Literal["deterministic"] = "deterministic"
+
+
+class ReviewOutput(BaseModel):
+    verified: bool
+    findings: list[Finding]
+
+
+class DemoOutput(BaseModel):
+    scenarios: list[dict[str, JsonValue]]
+
+
+_CAPABILITIES = {
+    AgentName.MANAGER: ("plan_allowlisted_workflow", "dispatch_scoped_tasks"),
+    AgentName.DATA: ("read_configured_snapshot",),
+    AgentName.SALES: ("calculate_sales_metrics",),
+    AgentName.FINANCE: ("calculate_financial_metrics",),
+    AgentName.MARKETING: ("calculate_marketing_metrics",),
+    AgentName.REPORTING: ("assemble_draft_from_dependencies",),
+    AgentName.REVIEWER: ("verify_snapshot_and_draft", "request_bounded_correction"),
+}
+
+
+class ToolFailure(Exception):
+    """An error code safe to send to the client."""
+
+
+@dataclass(frozen=True)
+class AnalysisPlanner:
+    agent: Analysis
+
+    async def plan(self, objective: str, budget: ModelBudget) -> tuple[Plan, ModelReply]:
+        return (
+            Plan(
+                (Step("data", AgentName.DATA), Step("analysis", self.agent, ("data",))), "analysis"
+            ),
+            ModelReply("", 0, 0, Decimal(0), True),
+        )
+
+
+class LocalTools:
+    def __init__(self, sources: Mapping[str, WeeklyRow]) -> None:
+        self.sources = dict(sources)
+        self.agents = {
+            item.name: AgentInfo(
+                agent_id=item.name,
+                responsibility=item.responsibility,
+                capabilities=_CAPABILITIES[item.name],
+            )
+            for item in AGENT_DEFINITIONS
+        }
+
+    def _source(self, source_id: str) -> WeeklyRow:
+        row = self.sources.get(source_id)
+        if row is None:
+            raise ToolFailure("source_not_available")
+        return row
+
+    async def list_agents(self, args: Arguments) -> AgentsOutput:
+        return AgentsOutput(agents=list(self.agents.values()))
+
+    async def get_agent_info(self, args: AgentArguments) -> AgentInfo:
+        return self.agents[args.agent_id]
+
+    async def list_data_sources(self, args: Arguments) -> SourcesOutput:
+        return SourcesOutput(
+            sources=[
+                SourceInfo(source_id=row.source_id, week=row.week, currency=row.currency)
+                for row in self.sources.values()
+            ]
+        )
+
+    async def _execute(self, source_id: str, analysis: Analysis | None = None) -> Snapshot:
+        row = self._source(source_id)
+        roles = (
+            frozenset(self.agents)
+            if analysis is None
+            else frozenset((AgentName.MANAGER, AgentName.DATA, analysis))
+        )
+        principal = Principal("mcp-local", "stdio", roles)
+        base = business_registry(FakeProvider(), source=SyntheticSource({principal.tenant_id: row}))
+        registry = (
+            base
+            if analysis is None
+            else Registry(
+                AnalysisPlanner(analysis),
+                {role: base.workers[role] for role in roles if role != AgentName.MANAGER},
+            )
+        )
+        engine = WorkflowEngine(registry, Limits(seconds=4, task_seconds=1))
+        request = TaskRequest(
+            tenant_id=principal.tenant_id,
+            requested_by=principal.actor_id,
+            objective=WEEKLY_OBJECTIVE,
+        )
+        snapshot = await engine.advance(principal, engine.submit(principal, request, "tool"))
+        if snapshot.state != State.SUCCEEDED or snapshot.report is None:
+            if any(item.code in {"execution_timeout", "task_timeout"} for item in snapshot.events):
+                raise ToolFailure("tool_timeout")
+            raise ToolFailure("workflow_failed")
+        return snapshot
+
+    async def _analysis(self, args: SourceArguments, agent: Analysis) -> AnalysisOutput:
+        result = await self._execute(args.source_id, agent)
+        assert result.report is not None
+        row = self._source(args.source_id)
+        metrics = {key: value for key, value in result.report.output.items() if type(value) is int}
+        return AnalysisOutput(
+            execution_id=result.id,
+            agent_id=agent,
+            sources=result.report.sources,
+            week=row.week,
+            currency=row.currency,
+            metrics=metrics,
+        )
+
+    async def analyze_sales(self, args: SourceArguments) -> AnalysisOutput:
+        return await self._analysis(args, AgentName.SALES)
+
+    async def analyze_finance(self, args: SourceArguments) -> AnalysisOutput:
+        return await self._analysis(args, AgentName.FINANCE)
+
+    async def analyze_marketing(self, args: SourceArguments) -> AnalysisOutput:
+        return await self._analysis(args, AgentName.MARKETING)
+
+    async def generate_business_report(self, args: SourceArguments) -> ReportOutput:
+        result = await self._execute(args.source_id)
+        assert result.report is not None
+        return ReportOutput(
+            execution_id=result.id,
+            agents=list(dict.fromkeys(AgentName(event.agent_id) for event in result.events)),
+            sources=result.report.sources,
+            report=WeeklyReport.model_validate(result.report.output),
+        )
+
+    async def review_report(self, args: ReviewArguments) -> ReviewOutput:
+        row = self._source(args.source_id)
+        findings = Reviewer.findings(
+            row, row, args.report.model_dump(), args.sources, [row.source_id]
+        )
+        return ReviewOutput(verified=not findings, findings=findings)
+
+    async def run_demo(self, args: Arguments) -> DemoOutput:
+        return DemoOutput(scenarios=await demo_results())
+
+
+InputT = TypeVar("InputT", bound=Arguments)
+
+
+@dataclass(frozen=True)
+class Tool:
+    name: str
+    description: str
+    input_model: type[Arguments]
+    output_model: type[BaseModel]
+    invoke: Callable[[Mapping[str, object]], Awaitable[BaseModel]]
+
+
+def _tool(
+    handler: Callable[[InputT], Awaitable[BaseModel]],
+    description: str,
+    input_model: type[InputT],
+    output_model: type[BaseModel],
+) -> Tool:
+    async def invoke(arguments: Mapping[str, object]) -> BaseModel:
+        return await handler(input_model.model_validate(arguments))
+
+    return Tool(handler.__name__, description, input_model, output_model, invoke)
+
+
+async def serve(tools: LocalTools, *, timeout_seconds: float = TOOL_TIMEOUT_SECONDS) -> None:
+    from mcp import types
+    from mcp.server import Server, ServerRequestContext
+    from mcp.server.stdio import stdio_server
+
+    definitions = (
+        _tool(tools.list_agents, "List seven workflow agents.", Arguments, AgentsOutput),
+        _tool(
+            tools.get_agent_info,
+            "Show a registered agent's role and effective capabilities.",
+            AgentArguments,
+            AgentInfo,
+        ),
+        _tool(
+            tools.list_data_sources,
+            "List preconfigured snapshot IDs, weeks and currencies.",
+            Arguments,
+            SourcesOutput,
+        ),
+        _tool(
+            tools.analyze_sales,
+            "Compute orders and revenue for an authorized source.",
+            SourceArguments,
+            AnalysisOutput,
+        ),
+        _tool(
+            tools.analyze_finance,
+            "Compute cost and profit for an authorized source.",
+            SourceArguments,
+            AnalysisOutput,
+        ),
+        _tool(
+            tools.analyze_marketing,
+            "Compute campaign spend and conversions.",
+            SourceArguments,
+            AnalysisOutput,
+        ),
+        _tool(
+            tools.generate_business_report,
+            "Execute all seven agents and return a reviewed report.",
+            SourceArguments,
+            ReportOutput,
+        ),
+        _tool(
+            tools.review_report,
+            "Verify a supplied report and its citations against the snapshot.",
+            ReviewArguments,
+            ReviewOutput,
+        ),
+        _tool(
+            tools.run_demo,
+            "Run synthetic reporting, correction and scope scenarios.",
+            Arguments,
+            DemoOutput,
+        ),
+    )
+    registered = {item.name: item for item in definitions}
+    catalog = [
+        types.Tool(
+            name=item.name,
+            description=item.description,
+            input_schema=item.input_model.model_json_schema(),
+            output_schema=item.output_model.model_json_schema(mode="serialization"),
+            annotations=types.ToolAnnotations(
+                read_only_hint=True,
+                destructive_hint=False,
+                open_world_hint=False,
+            ),
+        )
+        for item in definitions
+    ]
+    active = 0
+
+    async def list_tools(
+        ctx: ServerRequestContext[None],
+        params: types.PaginatedRequestParams | None,
+    ) -> types.ListToolsResult:
+        return types.ListToolsResult(tools=catalog)
+
+    def failure(code: str) -> types.CallToolResult:
+        return types.CallToolResult(
+            is_error=True, content=[types.TextContent(type="text", text=code)]
+        )
+
+    async def call_tool(
+        ctx: ServerRequestContext[None],
+        params: types.CallToolRequestParams,
+    ) -> types.CallToolResult:
+        nonlocal active
+        item = registered.get(params.name)
+        if item is None:
+            return failure("unknown_tool")
+        if active >= MAX_CONCURRENT_CALLS:
+            return failure("server_busy")
+        active += 1
+        try:
+            async with asyncio.timeout(timeout_seconds):
+                result = await item.invoke(params.arguments or {})
+        except ValidationError:
+            return failure("invalid_arguments")
+        except ToolFailure as exc:
+            return failure(str(exc))
+        except TimeoutError:
+            return failure("tool_timeout")
+        except Exception:
+            _LOG.error("tool_execution_failed: %s", item.name)
+            return failure("tool_execution_failed")
+        finally:
+            active -= 1
+        return types.CallToolResult(
+            content=[types.TextContent(type="text", text=result.model_dump_json())],
+            structured_content=result.model_dump(mode="json"),
+        )
+
+    server = Server[None](
+        "multi-agent-local",
+        version=__version__,
+        on_list_tools=list_tools,
+        on_call_tool=call_tool,
+    )
+    async with stdio_server() as (read_stream, write_stream):
+        await server.run(read_stream, write_stream, server.create_initialization_options())
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Run the local, read-only stdio MCP server.")
+    parser.add_argument("--root", type=Path, help="Operator-controlled local snapshot directory.")
+    parser.add_argument("--source", action="append", default=[], metavar="ID=RELATIVE_JSON")
+    args = parser.parse_args(argv)
+    try:
+        import mcp  # noqa: F401
+    except ImportError:
+        print("Install the optional mcp extra: uv sync --locked --extra mcp", file=sys.stderr)
+        return 2
+    try:
+        sources = load_sources(args.root, args.source)
+    except (OSError, RuntimeError, ValueError):
+        print("Invalid MCP source configuration; check the root, IDs and JSON.", file=sys.stderr)
+        return 2
+    logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
+    try:
+        asyncio.run(serve(LocalTools(sources)))
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

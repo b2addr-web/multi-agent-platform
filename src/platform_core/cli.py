@@ -10,13 +10,17 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from .agents import agent_names
-from .business import WEEKLY_OBJECTIVE, SyntheticSource, WeeklyRow, business_registry
+from .business import (
+    MAX_INPUT_BYTES,
+    WEEKLY_OBJECTIVE,
+    SyntheticSource,
+    WeeklyRow,
+    business_registry,
+)
 from .contracts import TaskRequest
 from .demo import main as run_demo
 from .providers import FakeProvider
 from .workflow import Principal, State, WorkflowEngine
-
-MAX_INPUT_BYTES = 64 * 1024
 
 
 def read_weekly_row(path: Path) -> WeeklyRow:
