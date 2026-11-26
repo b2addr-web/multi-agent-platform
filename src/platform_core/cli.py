@@ -10,6 +10,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from .agents import agent_names
+from .ai_config import load_config
 from .business import (
     MAX_INPUT_BYTES,
     WEEKLY_OBJECTIVE,
@@ -19,6 +20,7 @@ from .business import (
 )
 from .contracts import TaskRequest
 from .demo import main as run_demo
+from .mcp_server import LocalTools, SourceArguments, ToolFailure
 from .providers import FakeProvider
 from .workflow import Principal, State, WorkflowEngine
 
@@ -58,16 +60,44 @@ async def weekly_report(row: WeeklyRow) -> int:
     return 0
 
 
+async def configured_report(path: Path, source_id: str) -> int:
+    try:
+        settings, sources = load_config(path)
+        arguments = SourceArguments(source_id=source_id)
+    except (OSError, RuntimeError, ValueError):
+        print("Invalid configuration or source identifier.", file=sys.stderr)
+        return 2
+    try:
+        report = await LocalTools(sources, settings).generate_business_report(arguments)
+    except ToolFailure as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    except (OSError, ValueError):
+        print("Invalid model instruction configuration.", file=sys.stderr)
+        return 2
+    print(report.model_dump_json(exclude_none=True))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the local multi-agent reporting workflow.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("demo", help="Run the two-tenant synthetic scenarios.")
     weekly = commands.add_parser("weekly", help="Review a weekly snapshot from a local JSON file.")
-    weekly.add_argument("--input", type=Path, required=True)
+    selection = weekly.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--input", type=Path)
+    selection.add_argument("--config", type=Path)
+    weekly.add_argument("--source", help="Authorized source ID from the TOML configuration.")
     args = parser.parse_args(argv)
     if args.command == "demo":
         asyncio.run(run_demo())
         return 0
+    if args.config is not None:
+        if not args.source:
+            parser.error("--config requires --source")
+        return asyncio.run(configured_report(args.config, args.source))
+    if args.source is not None:
+        parser.error("--source requires --config")
     try:
         row = read_weekly_row(args.input)
     except (OSError, ValidationError, ValueError):

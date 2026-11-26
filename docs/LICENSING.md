@@ -27,4 +27,6 @@ Reviewed license metadata for the installed Windows Python environment with all 
 
 The default CLI has no dependency on the model SDK or HTTP extras. The optional MCP server declares the official MIT-licensed `mcp==2.3.0` SDK directly. The same version was already resolved transitively via the OpenAI extra. [Official SDK release](https://github.com/modelcontextprotocol/python-sdk/releases/tag/v2.3.0)
 
+The optional AI extra uses the existing HTTPX dependency for REST requests. Model weights and Ollama are external runtime components and are not bundled. Review each selected model's distribution terms independently. [Qwen2.5 0.5B model card](https://ollama.com/library/qwen2.5:0.5b)
+
 Before distributing any package or image, verify the shipped license texts, platform-specific wheels and native components, and preserve notices as required. Review the Docker Python base and OS packages separately. For any distributed MPL-covered files, review file-level source and notice obligations. Windows package metadata alone does not cover those release artifacts. [MPL FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/)

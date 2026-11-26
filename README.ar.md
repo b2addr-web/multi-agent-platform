@@ -41,4 +41,6 @@ uv run --no-sync mypy
 
 ثبّت الإضافة الاختيارية عبر `uv sync --locked --extra mcp`. يطلق العميل المتوافق `python -m platform_core.mcp_server` عبر `stdio`. راجع [دليل الإعداد](docs/MCP.md#التشغيل-بالعربية) لاختيار مصادر البيانات وإعداد العميل.
 
+تتيح إضافة `ai` اختيار Ollama محليًا أو مزود خارجي صراحةً. الوضع الافتراضي حتمي. يشرح [دليل الذكاء الاختياري](docs/AI.md#التشغيل-بالعربية) الإعداد والحدود ومتغيرات المفاتيح.
+
 راجع [توافق عملاء MCP](docs/MCP-COMPATIBILITY.md)، و[المساهمة](CONTRIBUTING.md)، و[الأمان](SECURITY.md)، و[سجل التغييرات](CHANGELOG.md)، و[مقترح الرخصة](docs/LICENSING.md).

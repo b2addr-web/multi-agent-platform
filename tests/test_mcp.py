@@ -202,6 +202,36 @@ def test_stdio_only_reads_configured_startup_snapshot(tmp_path: Path) -> None:
     asyncio.run(scenario())
 
 
+def test_stdio_opt_in_ai_preserves_the_verified_report(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        config = tmp_path / "runtime.toml"
+        config.write_text(
+            '[ai]\nmode = "simulated"\nprovider = "fake"\n'
+            f'[sources]\nroot = "{EXAMPLES.as_posix()}"\n'
+            'entries = ["example-weekly=weekly.json"]\n',
+            encoding="utf-8",
+        )
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "platform_core.mcp_server", "--config", str(config)],
+        )
+        async with Client(params, read_timeout_seconds=15) as client:
+            assert {tool.name for tool in (await client.list_tools()).tools} == TOOL_NAMES
+            data = await call(client, "generate_business_report", SOURCE)
+            assert data["report"]["profit_halalas"] == 430_000
+            assert data["mode"] == "simulated" and data["advice"]["verified"]
+            assert len(data["advice"]["usage"]) == 7
+            assert all(record["simulated"] for record in data["advice"]["usage"])
+            assert_error(
+                await client.call_tool(
+                    "generate_business_report", {**SOURCE, "provider": "openai"}
+                ),
+                "invalid_arguments",
+            )
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize("cancel", [False, True])
 def test_stdio_tool_timeout_and_client_cancellation(cancel: bool, tmp_path: Path) -> None:
     async def wait_for_file(path: Path) -> None:

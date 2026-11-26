@@ -3,7 +3,8 @@
 ## Local-first decisions
 
 - Python is the system-of-record for orchestration and agent contracts.
-- The optional OpenAI adapter implements the same intent interface as the Fake Provider. The manager maps a recognized intent to a server-owned plan. The current plan covers the weekly business report using the synthetic snapshot's week and fixed analysis scope.
+- The manager maps a recognized intent to an application-owned weekly plan. The default uses the offline classifier. Optional model assistance uses a structured REST boundary for Ollama, OpenAI, Anthropic, Gemini, compatible endpoints and simulated testing. The existing OpenAI Agents SDK intent adapter remains available separately.
+- A per-execution token ledger bounds model calls. Models see scoped aggregate projections and return one allowed choice. Reporting renders approved evidence templates, and the model-assisted Reviewer may withhold advisory findings. The deterministic workflow and review still establish the report figures.
 - The CLI loads a bounded JSON snapshot selected explicitly by the operator and creates a local principal. Docker is an optional packaging path. The FastAPI health interface remains an optional compatibility surface.
 - MCP wraps the same workflow boundary as the CLI and runs over local stdio. It loads a bounded snapshot set at startup and accepts source IDs rather than file paths. Future data adapters for files, REST, MCP, SQL, and webhooks will normalize inputs before business workers receive them.
 - Execution state remains in memory. Use SQLite when persistence is added for local workflows, with PostgreSQL retained as an optional backend for adopters who need a shared store.
@@ -34,3 +35,5 @@ The reviewer checks the draft against the scoped input snapshot, validates repor
 ## ملخص المعمارية
 
 تقرأ واجهة الطرفية ملفًا محليًا محددًا وتُنشئ هوية تنفيذ محلية، ثم يوجّه المدير الوكلاء وفق الاعتماديات والحدود الحالية. يتحقق المراجع من اتساق التقرير مع لقطة البيانات المختارة. تبقى حالة التنفيذ في الذاكرة. يستخدم خادم MCP واجهة المحرك نفسها عبر `stdio` ويقصر القراءة على مصادر الإقلاع المحددة. يُضاف SQLite عند الحاجة إلى حفظ الحالة، ويظل PostgreSQL خيارًا للتشغيل المشترك.
+
+يمكن تفعيل الذكاء الاختياري عبر ملف إعداد المشغّل. يقبل المحرك اختيارات منظمة ومحددة فقط، ويولّد الملاحظات من مؤشرات تحقق منها المراجع البرمجي.

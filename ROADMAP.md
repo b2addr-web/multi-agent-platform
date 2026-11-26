@@ -33,7 +33,9 @@
 
 - Expand JSON support and add CSV, Excel, REST API, MCP client, SQL database, and signed webhook adapters
 - Add SQLite when durable state is needed and preserve PostgreSQL as an optional backend
-- Add Ollama and other local models, plus optional Anthropic, Gemini, and OpenAI with user-supplied keys
+- [x] Optional Ollama, OpenAI, Anthropic, Gemini, and compatible model transports with schema and budget checks
+- [ ] Live cloud verification using user-owned accounts only when explicitly approved
+- [ ] Broader local model, workload, and platform interoperability checks
 - Preserve the former Phase 2B's persistence, permissions and restart-recovery work as requirements for the applicable local or shared deployment
 
 Hosted UI, billing, and subscriptions are retired product requirements.

@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from . import __version__
 from .agents import AGENT_DEFINITIONS
+from .ai_config import AISettings, Mode, load_config
 from .business import (
     WEEKLY_OBJECTIVE,
     Reviewer,
@@ -25,7 +26,9 @@ from .business import (
 )
 from .contracts import AgentName, TaskRequest
 from .demo import demo_results
+from .intelligence import Advice, run_intelligent_report
 from .mcp_sources import SourceId, load_sources
+from .model_transport import ModelFailure
 from .providers import FakeProvider, ModelBudget, ModelReply
 from .workflow import (
     Finding,
@@ -96,7 +99,8 @@ class ReportOutput(BaseModel):
     agents: list[AgentName]
     sources: list[SourceId]
     report: WeeklyReport
-    mode: Literal["deterministic"] = "deterministic"
+    mode: Mode = Mode.DETERMINISTIC
+    advice: Advice | None = None
 
 
 class ReviewOutput(BaseModel):
@@ -137,8 +141,11 @@ class AnalysisPlanner:
 
 
 class LocalTools:
-    def __init__(self, sources: Mapping[str, WeeklyRow]) -> None:
+    def __init__(
+        self, sources: Mapping[str, WeeklyRow], settings: AISettings | None = None
+    ) -> None:
         self.sources = dict(sources)
+        self.settings = settings or AISettings()
         self.agents = {
             item.name: AgentInfo(
                 agent_id=item.name,
@@ -222,13 +229,25 @@ class LocalTools:
         return await self._analysis(args, AgentName.MARKETING)
 
     async def generate_business_report(self, args: SourceArguments) -> ReportOutput:
-        result = await self._execute(args.source_id)
+        advice = None
+        if self.settings.mode == Mode.DETERMINISTIC:
+            result = await self._execute(args.source_id)
+        else:
+            try:
+                result, advice = await run_intelligent_report(
+                    self._source(args.source_id),
+                    self.settings,
+                )
+            except ModelFailure as exc:
+                raise ToolFailure(str(exc)) from None
         assert result.report is not None
         return ReportOutput(
             execution_id=result.id,
             agents=list(dict.fromkeys(AgentName(event.agent_id) for event in result.events)),
             sources=result.report.sources,
             report=WeeklyReport.model_validate(result.report.output),
+            mode=self.settings.mode,
+            advice=advice,
         )
 
     async def review_report(self, args: ReviewArguments) -> ReviewOutput:
@@ -394,6 +413,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the local, read-only stdio MCP server.")
     parser.add_argument("--root", type=Path, help="Operator-controlled local snapshot directory.")
     parser.add_argument("--source", action="append", default=[], metavar="ID=RELATIVE_JSON")
+    parser.add_argument(
+        "--config", type=Path, help="Explicit operator-selected TOML configuration."
+    )
     args = parser.parse_args(argv)
     try:
         import mcp  # noqa: F401
@@ -401,13 +423,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("Install the optional mcp extra: uv sync --locked --extra mcp", file=sys.stderr)
         return 2
     try:
-        sources = load_sources(args.root, args.source)
+        if args.config is not None and (args.root is not None or args.source):
+            raise ValueError("Use one source configuration method")
+        settings, sources = (
+            load_config(args.config)
+            if args.config is not None
+            else (AISettings(), load_sources(args.root, args.source))
+        )
     except (OSError, RuntimeError, ValueError):
         print("Invalid MCP source configuration; check the root, IDs and JSON.", file=sys.stderr)
         return 2
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
     try:
-        asyncio.run(serve(LocalTools(sources)))
+        timeout = (
+            TOOL_TIMEOUT_SECONDS
+            if settings.mode == Mode.DETERMINISTIC
+            else settings.run_timeout_seconds + 1
+        )
+        asyncio.run(serve(LocalTools(sources, settings), timeout_seconds=timeout))
     except KeyboardInterrupt:
         return 130
     return 0

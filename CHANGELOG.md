@@ -1,5 +1,13 @@
 # Changelog | سجل التغييرات
 
+## Unreleased — Optional model intelligence
+
+- Added configuration for deterministic, local Ollama, explicit cloud, and simulated report execution.
+- Added provider-neutral structured choices and editable instructions for all seven roles.
+- Added evidence-grounded advisory output, model usage budgets, and preserved the nine MCP tools.
+
+أُضيف دعم اختياري للنماذج وتعليمات للأدوار السبعة، مع ملاحظات مرتبطة بالأدلة واستمرار وضع CLI وMCP الحتمي.
+
 ## Unreleased — Local MCP
 
 - Added nine read-only MCP tools over stdio using the optional official SDK.

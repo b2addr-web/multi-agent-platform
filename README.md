@@ -43,4 +43,6 @@ The existing health interface is available via `uv sync --locked --extra http` a
 
 Install the optional extra with `uv sync --locked --extra mcp`. A compatible client can launch `python -m platform_core.mcp_server` over stdio. See the [MCP setup guide](docs/MCP.md) for client templates and source configuration.
 
+Install `uv sync --locked --extra ai` to enable optional local Ollama and cloud model adapters. The default CLI and MCP remain deterministic. [Modes, configuration, and examples](docs/AI.md)
+
 See [MCP compatibility](docs/MCP-COMPATIBILITY.md), [Contributing](CONTRIBUTING.md), [Security](SECURITY.md), [Changelog](CHANGELOG.md), and the [license proposal](docs/LICENSING.md).

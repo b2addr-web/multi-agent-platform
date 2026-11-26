@@ -48,7 +48,7 @@ flowchart LR
   Reviewer -->|Bounded correction| Workers
 ```
 
-The server uses deterministic code and the existing simulated planner. A client may use its own LLM for conversation and tool selection, which is separate from what the server executes. The server does not initialize the optional OpenAI adapter or forward API keys. If the client uses a cloud model, only expose outputs you are permitted to share with that client.
+The default server uses deterministic code and the simulated planner. Client-side LLM conversation and tool selection are independent. To enable internal model suggestions for the report tool, opt in with the `ai` extra and an operator-owned `--config` as described in the [AI guide](AI.md). Tools cannot select providers or credentials. If your client uses a cloud model, only expose outputs you are permitted to share.
 
 ## Troubleshooting
 

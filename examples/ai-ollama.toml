@@ -1,0 +1,15 @@
+[ai]
+mode = "local-ai"
+provider = "ollama"
+model = "qwen2.5:0.5b"
+endpoint = "http://127.0.0.1:11434"
+max_context_tokens = 4096
+max_total_tokens = 16000
+max_output_tokens = 96
+timeout_seconds = 25
+run_timeout_seconds = 150
+retries = 0
+
+[sources]
+root = "."
+entries = ["example-weekly=weekly.json"]
