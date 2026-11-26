@@ -1,4 +1,4 @@
-"""Seven-agent registry; execution remains intentionally unimplemented in Phase 1."""
+"""Public catalog of the seven built-in agent roles."""
 
 from dataclasses import dataclass
 

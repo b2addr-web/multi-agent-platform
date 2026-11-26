@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, Field, StringConstraints
 
 TenantId = Annotated[str, StringConstraints(min_length=1, pattern=r"^\S+$")]
+AgentId = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
 
 
 class AgentName(StrEnum):
@@ -41,7 +42,7 @@ class TaskResult(BaseModel):
     task_id: UUID = Field(frozen=True)
     tenant_id: TenantId = Field(frozen=True)
     status: TaskStatus
-    agent: AgentName
+    agent: AgentName | AgentId
     output: dict[str, Any] = Field(default_factory=dict)
     sources: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
