@@ -1,29 +1,42 @@
-# Enterprise Multi-Agent AI Platform
+# Multi-Agent AI System
 
-Internal orchestration engine for the provider-neutral enterprise AI platform.
+[العربية](README.ar.md) · [Architecture](ARCHITECTURE.md) · [Roadmap](ROADMAP.md)
 
-## Scope
+Run a reviewed weekly business report locally with seven agents. After installation, the default CLI works offline with deterministic workers and a simulated intent classifier.
 
-Phase 2A adds a bounded, in-memory workflow engine and a weekly report demonstration for two synthetic tenants.
+## Install and run
 
-## Local setup
+Install Python 3.11–3.13 and [uv](https://docs.astral.sh/uv/getting-started/installation/), then run these commands from the project directory.
 
-```powershell
+```sh
+uv sync --locked --python 3.12
+uv run --no-sync multi-agent demo
+uv run --no-sync multi-agent weekly --input examples/weekly.json
+```
+
+The demo exercises two synthetic tenants, a corrected profit, and a denied cross-tenant read. The weekly command reads one local regular JSON file up to 64 KiB and prints the reviewed report to stdout. Use the example as the schema. Amounts are integer halalas and the current workflow supports SAR. The example yields 42 orders, 12,500 SAR in revenue, and 4,300 SAR in profit. Invalid input exits with status 2 and workflow failure with status 1.
+
+## Docker
+
+```sh
+docker build --tag multi-agent-local .
+docker run --rm --network none --read-only multi-agent-local
+docker run --rm --network none --read-only multi-agent-local weekly --input /opt/app/examples/weekly.json
+```
+
+The build downloads the official Python base image and locked dependencies. The CLI runs as a non-root user with no published ports. To use your own input, mount only that file read-only and pass its container path to `--input`.
+
+## Development
+
+```sh
 uv sync --locked --python 3.12 --all-extras
-uv pip check
 uv run --no-sync pytest
 uv run --no-sync ruff check .
 uv run --no-sync mypy
-uv run --no-sync python -m platform_core.demo
 uv export --locked --all-extras --no-emit-project --no-hashes --output-file .venv/audit-requirements.txt
 uv run --no-sync pip-audit -r .venv/audit-requirements.txt --no-deps --disable-pip --strict --progress-spinner off
-uv run --no-sync uvicorn platform_core.api:app --host 127.0.0.1 --port 8000
 ```
 
-Use uv 0.13.10 with a supported Python 3.11–3.13 interpreter. The lockfile includes the development tools and optional SDK and database dependencies. Use `uv sync --locked` for the base runtime. The development server exposes `/health`, `/openapi.json` and `/docs` without credentials.
+The existing health interface is available via `uv sync --locked --extra http` and `uv run --no-sync uvicorn platform_core.api:app --host 127.0.0.1 --port 8000`. It exposes health and API documentation. The optional OpenAI adapter is available to Python integrators via the `openai` extra and requires explicit credentials. The CLI uses the offline Fake Provider.
 
-The demo prints approved synthetic reports, an example of revision after a profit mismatch, and a denied cross-tenant read. The Fake Provider classifies intent with local rules and reports simulated token counts. All report figures are computed by deterministic Python workers.
-
-Copy `.env.example` to `.env` for future local configuration. Never commit secrets.
-
-See [ARCHITECTURE.md](ARCHITECTURE.md), [ROADMAP.md](ROADMAP.md), [SECURITY.md](SECURITY.md), and [AGENTS.md](AGENTS.md).
+See [MCP compatibility](docs/MCP-COMPATIBILITY.md), [Contributing](CONTRIBUTING.md), [Security](SECURITY.md), [Changelog](CHANGELOG.md), and the [license proposal](docs/LICENSING.md).

@@ -1,0 +1,17 @@
+# MCP client compatibility | توافق عملاء MCP
+
+Documentation reviewed on 2026-11-26. This matrix describes the clients' documented transports. Project-level interoperability tests are pending the implementation of the MCP server.
+
+| Client | Local connection | Remote connection | Official reference |
+| --- | --- | --- | --- |
+| ChatGPT web, custom connection | Cloud-managed connection to a private server through Secure MCP Tunnel, where supported | Server URL with streaming HTTP or legacy SSE as documented for custom connections. Prefer Streamable HTTP for new plugins. Workspace and account policies apply. | [Custom connection](https://developers.openai.com/api/docs/guides/custom-mcp-server), [tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) |
+| ChatGPT Desktop, local plugin | A desktop-only plugin can bundle a local stdio process for a local thread. Directory submission of local MCP plugins requires partner approval. | Use the applicable remote plugin connection and workspace policy. | [ChatGPT plugins](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt), [desktop-only submission](https://developers.openai.com/plugins/deploy/desktop-only) |
+| Claude Desktop / Claude web | Desktop supports local servers through desktop extensions or local configuration. Claude web uses remote connectors. | Remote custom connectors use an HTTPS endpoint reachable from Anthropic infrastructure, including when configured in Desktop. | [Local Desktop](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop), [remote connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) |
+| Claude Code | stdio command launched in the selected environment | HTTP is preferred. Legacy SSE is deprecated. | [Claude Code](https://code.claude.com/docs/en/mcp) |
+| Codex CLI, IDE and desktop | stdio in the local environment selected by the client | Streamable HTTP. Execution environment and authentication follow the client's configuration. | [Codex MCP](https://developers.openai.com/codex/mcp) |
+| VS Code with Copilot | stdio command launched by VS Code in the applicable environment | Streamable HTTP and legacy SSE. VS Code also documents local HTTP endpoints and OS sockets or pipes. | [VS Code MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) |
+| Other MCP clients | Standard stdio where implemented | Standard Streamable HTTP where implemented. Check the negotiated protocol revision. | [MCP transport specification](https://modelcontextprotocol.io/specification/latest/basic/transports) |
+
+Start with stdio and a small read-only tool surface. Reuse the existing workflow and require the user to configure allowed data sources before starting the process. Tool arguments should use configured source IDs. Reserve stdout for protocol frames and stderr for redacted operational messages. Test with an SDK client and at least one real local client. Evaluate Streamable HTTP separately with authenticated identity, authorization, TLS, origin checks, limits, and isolation appropriate to the deployment.
+
+الأولوية لخادم محلي عبر `stdio` مع أدوات قراءة محدودة ومصادر بيانات يختارها المشغّل. يختلف مسار ChatGPT على الويب عن إضافات سطح المكتب. وقد تستخدم بعض التطبيقات نماذج سحابية حتى عند تشغيل عملية MCP على الجهاز، لذا راجع سياسة العميل قبل إتاحة نتائج حساسة له. يتطلب دعم الاتصال البعيد اختبارات مستقلة للمصادقة والصلاحيات والعزل.

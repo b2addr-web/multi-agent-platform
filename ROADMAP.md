@@ -16,18 +16,27 @@
 - [x] Two-tenant synthetic demonstration and local regression tests
 - [ ] Verify CI on an authorized private GitHub repository
 
-## Phase 2B — Durable and authenticated runtime (requires approval)
+## Local-first foundation
 
-- PostgreSQL migrations, persisted workflows and audit events, and restart recovery
-- Authentication, RBAC, tenant membership, storage isolation, and cross-tenant tests
-- Distributed coordination, resource quotas, and operational telemetry
+- [x] CLI, JSON example, and offline default runtime
+- [x] Optional Docker recipe and CI build check
+- [x] Bilingual quickstart, license proposal, and MCP transport compatibility research
+- [ ] Approve the license, validate distribution notices, and authorize publication separately
 
-## Phase 3 — Integration hub (requires approval)
+## MCP server (next, after review)
 
-- Versioned REST/MCP/webhook adapter SDK
-- Credential vault integration and customer-specific connectors
-- Scheduling and webhook ingestion
+- Local stdio, read-only tools, explicit configured data sources, and interoperability tests
+- Optional Streamable HTTP after authenticated, scoped remote operation and isolation are verified
 
-## Phase 4 — Product surface (requires approval)
+## Local data, persistence, and model integrations
 
-- Next.js bilingual console, reporting exports, admin controls, and deployment hardening
+- Expand JSON support and add CSV, Excel, REST API, MCP client, SQL database, and signed webhook adapters
+- Add SQLite when durable state is needed and preserve PostgreSQL as an optional backend
+- Add Ollama and other local models, plus optional Anthropic, Gemini, and OpenAI with user-supplied keys
+- Preserve the former Phase 2B's persistence, permissions and restart-recovery work as requirements for the applicable local or shared deployment
+
+Hosted UI, billing, and subscriptions are retired product requirements.
+
+## ملخص خارطة الطريق
+
+اكتمل أساس التشغيل المحلي عبر CLI ومثال JSON، وأُضيف تعريف Docker اختياري. تبدأ المرحلة التالية بعد المراجعة بخادم MCP محلي للقراءة، مع اختبارات توافق العملاء. تليها موصلات البيانات، والتخزين المحلي عند الحاجة، ومحوّلات النماذج المحلية والخارجية. نشر المشروع واعتماد الرخصة قراران منفصلان.

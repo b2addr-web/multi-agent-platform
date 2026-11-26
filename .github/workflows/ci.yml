@@ -28,5 +28,11 @@ jobs:
       - run: uv run --no-sync pytest
       - run: uv run --no-sync ruff check .
       - run: uv run --no-sync mypy
+      - run: uv run --no-sync multi-agent weekly --input examples/weekly.json
       - run: uv export --locked --all-extras --no-emit-project --no-hashes --output-file .venv/audit-requirements.txt
       - run: uv run --no-sync pip-audit -r .venv/audit-requirements.txt --no-deps --disable-pip --strict --progress-spinner off
+      - name: Build and test the offline container
+        if: matrix.python == '3.12'
+        run: |
+          docker build --tag multi-agent-local:ci .
+          docker run --rm --network none --read-only multi-agent-local:ci weekly --input /opt/app/examples/weekly.json

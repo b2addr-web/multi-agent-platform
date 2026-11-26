@@ -1,15 +1,17 @@
 [project]
 name = "multi-agent-platform"
 version = "0.1.0"
-description = "Provider-neutral, multi-tenant enterprise multi-agent AI platform foundation."
+description = "Local-first multi-agent orchestration and deterministic business reporting."
 requires-python = ">=3.11,<3.14"
 dependencies = [
-  "fastapi==0.165.0",
-  "uvicorn[standard]>=0.34,<1.0",
   "pydantic>=2.10,<3.0",
 ]
 
+[project.scripts]
+multi-agent = "platform_core.cli:main"
+
 [project.optional-dependencies]
+http = ["fastapi==0.165.0", "uvicorn[standard]>=0.34,<1.0"]
 openai = ["openai-agents==0.26.0"]
 postgres = [
   "sqlalchemy[asyncio]>=2.0,<3.0",

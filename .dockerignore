@@ -1,6 +1,10 @@
-.git
-.venv
-__pycache__
-.pytest_cache
-.env*
-node_modules
+**
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!src/
+!src/platform_core/
+!src/platform_core/*.py
+!examples/
+!examples/weekly.json
+**/__pycache__

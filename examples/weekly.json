@@ -1,0 +1,10 @@
+{
+  "source_id": "example-weekly",
+  "week": "2026-W47",
+  "currency": "SAR",
+  "orders": 42,
+  "revenue_halalas": 1250000,
+  "operating_cost_halalas": 700000,
+  "campaign_spend_halalas": 120000,
+  "conversions": 16
+}

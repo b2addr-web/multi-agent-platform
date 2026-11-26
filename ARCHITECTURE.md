@@ -1,13 +1,13 @@
 # Architecture
 
-## Phase 2A decisions
+## Local-first decisions
 
 - Python is the system-of-record for orchestration and agent contracts.
 - The optional OpenAI adapter implements the same intent interface as the Fake Provider. The manager maps a recognized intent to a server-owned plan. The current plan covers the weekly business report using the synthetic snapshot's week and fixed analysis scope.
-- FastAPI exposes the future REST boundary.
-- PostgreSQL is the planned durable store; SQLAlchemy/asyncpg are declared but no database connection is made in Phase 1.
-- Next.js is reserved for the future web console; the frontend is intentionally not scaffolded until API contracts stabilize.
-- REST, MCP, and webhooks enter through integration adapters, never directly through agents.
+- The CLI loads a bounded JSON snapshot selected explicitly by the operator and creates a local principal. Docker is an optional packaging path. The FastAPI health interface remains an optional compatibility surface.
+- MCP is a planned primary interface alongside CLI. The server will wrap the workflow boundary and begin with local stdio. Future data adapters for files, REST, MCP, SQL, and webhooks will normalize inputs before business workers receive them.
+- Execution state remains in memory. Use SQLite when persistence is added for local workflows, with PostgreSQL retained as an optional backend for adopters who need a shared store.
+- Web hosting, Next.js, subscriptions, and payments are outside the local-first roadmap. The preceding commercial roadmap did not have implementations for them.
 - The runtime registry maps agent IDs to planners or workers. New trusted workers and plans can be registered without scheduler changes. Workers receive only their scoped request and the declared dependencies' results.
 - The engine verifies immutable tenant and task IDs plus the registered agent ID before accepting a worker result.
 - Automatic retries handle explicit transient failures and timeouts. Bounded review corrections rerun the draft and reviewer while reusing upstream results. An approval gate pauses the run and retains completed results. These checkpoints, idempotency keys and audit events live in one process and are lost at process restart.
@@ -29,4 +29,8 @@ flowchart LR
 
 An optional human gate precedes draft generation. It authorizes the step, including bounded corrections. Independent steps run in bounded batches on one event loop. The overall deadline includes time spent waiting for approval. FastAPI retains its foundational read-only surface.
 
-The reviewer reloads the tenant's authoritative synthetic row, verifies provenance and report shape, checks period and currency, and reconciles integer halala amounts. Audit events contain trusted identifiers, step status, duration, fixed error/finding codes, and token/cost counters.
+The reviewer checks the draft against the scoped input snapshot, validates report shape, checks period and currency, and reconciles integer halala amounts. With CLI input, verification is against the selected file, whose source ID is supplied by its author. Audit events contain trusted execution identifiers, step status, duration, fixed error/finding codes, and token/cost counters.
+
+## ملخص المعمارية
+
+تقرأ واجهة الطرفية ملفًا محليًا محددًا وتُنشئ هوية تنفيذ محلية، ثم يوجّه المدير الوكلاء وفق الاعتماديات والحدود الحالية. يتحقق المراجع من اتساق التقرير مع لقطة البيانات المختارة. تبقى حالة التنفيذ في الذاكرة. سيشارك خادم MCP واجهة المحرك نفسها ويبدأ باتصال محلي عبر `stdio`. يُضاف SQLite عند الحاجة إلى حفظ الحالة، ويظل PostgreSQL خيارًا للتشغيل المشترك.

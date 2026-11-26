@@ -11,4 +11,12 @@
 
 The in-process tenant checks depend on the trusted composition root and trusted workers. Authentication, tenant membership, RBAC, PostgreSQL row isolation, durable idempotency and retention, and worker sandboxing remain future work. The execution engine has no HTTP routes.
 
+The local CLI runs with the invoking account's OS permissions and reads only the explicitly supplied regular JSON file. The Docker recipe runs as a non-root user. Mount selected input files read-only and limit access to any redirected report output. The reviewer checks consistency against the supplied snapshot. Treat custom input and any output shared with an MCP client as potentially sensitive.
+
+## Reporting vulnerabilities | الإبلاغ عن الثغرات
+
+Contact the maintainer privately and include a minimal reproduction with synthetic data. Share impact and affected versions. Keep credentials and real records out of the report. A public release should enable a private security reporting channel before accepting reports.
+
+أبلغ المشرف عبر قناة خاصة، وأرفق خطوات إعادة الإنتاج ببيانات اصطناعية والإصدار المتأثر. تجنّب إرسال بيانات فعلية أو أسرار.
+
 For dependency auditing, synchronize all extras from the lock and run the strict `pip-audit` command in the README. For a local secret scan, use Gitleaks 8.30.1 with `git --redact --log-opts='--all' .` for history and `git --redact --staged .` for staged changes. These scans cover known advisories and recognizable secret patterns.

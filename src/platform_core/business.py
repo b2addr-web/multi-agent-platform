@@ -226,8 +226,9 @@ def business_registry(
     *,
     require_approval: bool = False,
     reporting: ReportingWorker = ReportingWorker(),
+    source: SyntheticSource | None = None,
 ) -> Registry:
-    source = SyntheticSource(
+    source = source or SyntheticSource(
         {
             "synthetic-a": WeeklyRow(
                 source_id="weekly-a",

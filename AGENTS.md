@@ -1,6 +1,6 @@
 # Contributor and agent guidance
 
-- The current implementation scope is Phase 2A. External integrations, real-data workflows, public execution endpoints, and Phase 2B require explicit approval.
+- The current scope is the local-first foundation. Implement the MCP server after review. Public distribution and remote execution endpoints require maintainer approval.
 - Keep domain contracts provider-neutral. Put SDK, REST, MCP, and webhook details in adapters.
 - Preserve tenant isolation in every new request, event, query, and test.
 - Add or update tests with every behavior change; do not claim a test passed unless it was executed.

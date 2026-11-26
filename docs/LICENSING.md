@@ -1,0 +1,30 @@
+# Licensing proposal | مقترح الرخصة
+
+**Recommendation: Apache-2.0**, subject to maintainer approval and confirmation of rights in the existing source. It provides an explicit contributor patent grant and a patent-litigation termination clause, and defines rules for preserving notices and identifying modified files. **MIT** is a shorter permissive option with copyright and license notice retention, and has no explicit patent grant in its text.
+
+التوصية هي Apache 2.0 لوجود منح صريح لبراءات المساهمين وقواعد واضحة للإشعارات عند التوزيع. أما MIT فهي أقصر وتطلب الاحتفاظ بإشعار الحقوق ونص الرخصة. اعتماد الرخصة وإضافة نصها الرسمي وبيانات الحزمة متوقف على موافقة صاحب الحقوق.
+
+[MIT official text](https://opensource.org/license/mit) · [Apache-2.0 official text](https://www.apache.org/licenses/LICENSE-2.0)
+
+## Dependency review
+
+Reviewed license metadata for the installed Windows Python environment with all extras on 2026-11-26. The following is a release-preparation inventory of direct dependencies and consequential transitives. Record separate reviews for any future connector, model weights, or additional artifacts.
+
+| Scope | Component | Declared license |
+| --- | --- | --- |
+| Default CLI | Pydantic, pydantic-core, annotated-types, typing-inspection | MIT |
+| Default CLI | typing-extensions | PSF-2.0 |
+| Optional HTTP | FastAPI | MIT |
+| Optional HTTP | Starlette, Uvicorn | BSD-3-Clause |
+| Optional OpenAI | openai-agents, MCP SDK and mcp-types | MIT |
+| Optional OpenAI | openai | Apache-2.0 |
+| Optional OpenAI | certifi | MPL-2.0 |
+| Optional PostgreSQL | SQLAlchemy, asyncpg | MIT, Apache-2.0 respectively |
+| Optional PostgreSQL | greenlet | MIT AND PSF-2.0 |
+| Development | Pytest, Ruff, Mypy, HTTPX | MIT for the first three, BSD for HTTPX |
+| Development and build | pip-audit, pathspec, Hatchling | Apache-2.0, MPL-2.0, MIT respectively |
+| Tooling | uv | MIT OR Apache-2.0 |
+
+The default CLI has no dependency on the model SDK or HTTP extras. The OpenAI SDK pulls MCP as an optional transitive dependency. A future MCP server should declare its SDK directly at its own boundary.
+
+Before distributing any package or image, verify the shipped license texts, platform-specific wheels and native components, and preserve notices as required. Review the Docker Python base and OS packages separately. For any distributed MPL-covered files, review file-level source and notice obligations. Windows package metadata alone does not cover those release artifacts. [MPL FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/)
