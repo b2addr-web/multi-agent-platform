@@ -6,14 +6,10 @@ import stat
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Annotated
-
-from pydantic import StringConstraints
 
 from .business import MAX_INPUT_BYTES, WeeklyRow
+from .contracts import SOURCE_PATTERN
 
-SOURCE_PATTERN = r"^[a-z][a-z0-9_-]{0,47}$"
-SourceId = Annotated[str, StringConstraints(pattern=SOURCE_PATTERN, max_length=48)]
 MAX_SOURCES = 16
 _COMPONENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_. -]{0,99}")
 _DEVICE = re.compile(r"(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:[. ].*)?", re.IGNORECASE)
@@ -128,11 +124,7 @@ def load_sources(root: Path | None, entries: Sequence[str]) -> dict[str, WeeklyR
         row = WeeklyRow.model_validate_json(
             read_local_source(root, relative, (".json",), MAX_INPUT_BYTES)
         )
-        if (
-            "lineage" in row.model_fields_set
-            or row.source_id != source_id
-            or not re.fullmatch(r"\d{4}-W(0[1-9]|[1-4]\d|5[0-3])", row.week)
-        ):
+        if "lineage" in row.model_fields_set or row.source_id != source_id:
             raise ValueError("Source identifier or week does not match the supported schema")
         sources[source_id] = row
     return sources

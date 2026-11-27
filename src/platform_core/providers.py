@@ -1,9 +1,11 @@
 """Small, tool-free model boundary for intent classification."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Protocol
+
+from .contracts import WEEKLY_OBJECTIVE
 
 
 @dataclass(frozen=True)
@@ -35,7 +37,9 @@ class FakeProvider:
         words = re.findall(r"\b\w+\b", objective.casefold())
         if len(words) + 1 > budget.tokens:
             raise ModelBudgetExceeded
-        intent = "weekly_report" if {"weekly", "report"}.issubset(words) else "unsupported"
+        supported = {"weekly report", "weekly business report", WEEKLY_OBJECTIVE[:-1].casefold()}
+        normalized = " ".join(objective.casefold().split()).removesuffix(".")
+        intent = "weekly_report" if normalized in supported else "unsupported"
         return ModelReply(intent, len(words), 1, Decimal(0), True)
 
 
@@ -43,7 +47,7 @@ class FakeProvider:
 class OpenAIAdapter:
     """Opt-in adapter. The composition root must explicitly supply credentials and prices."""
 
-    api_key: str
+    api_key: str = field(repr=False)
     model: str
     input_usd_per_million: Decimal
     output_usd_per_million: Decimal

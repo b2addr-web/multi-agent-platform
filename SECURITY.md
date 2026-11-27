@@ -25,6 +25,8 @@ The server caps concurrent tool execution at four calls and uses a five-second d
 
 The report server admits one renderer at a time. A canceled request keeps that slot until the render thread exits and cannot publish its output. Concurrent exports can return `report_export_busy`. Model transports require identity-encoded responses and cap raw bytes before parsing.
 
+The stdio server limits each input frame to 65,536 Unicode characters, including its line terminator. Over-limit input closes the read side of the session with a fixed diagnostic. The local host remains trusted to launch the process and manage the datasets and output directory.
+
 ## Reporting vulnerabilities | الإبلاغ عن الثغرات
 
 Contact the maintainer privately and include a minimal reproduction with synthetic data. Share impact and affected versions. Keep credentials and real records out of the report. A public release should enable a private security reporting channel before accepting reports.

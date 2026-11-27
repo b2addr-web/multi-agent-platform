@@ -9,6 +9,11 @@ from pydantic import BaseModel, Field, StringConstraints
 
 TenantId = Annotated[str, StringConstraints(min_length=1, pattern=r"^\S+$")]
 AgentId = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
+SOURCE_PATTERN = r"^[a-z][a-z0-9_-]{0,47}$"
+SourceId = Annotated[str, StringConstraints(pattern=SOURCE_PATTERN, max_length=48)]
+WEEKLY_OBJECTIVE = (
+    "Analyze company performance and generate a comprehensive weekly business report."
+)
 
 
 class AgentName(StrEnum):

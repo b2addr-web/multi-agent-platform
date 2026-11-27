@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, StrictStr, ValidationError
+from pydantic import BaseModel, ConfigDict, StrictStr
 
 from .agents import agent_names
 from .ai_config import AISettings, Mode, load_instructions
@@ -26,6 +26,12 @@ from .workflow import Limits, Principal, Snapshot, State, WorkflowEngine
 class Choice(BaseModel):
     model_config = ConfigDict(extra="forbid")
     choice: StrictStr
+
+
+def _single_field(items: list[tuple[str, object]]) -> dict[str, object]:
+    if len(items) != 1:
+        raise ValueError("Model result must contain exactly one field")
+    return dict(items)
 
 
 class Usage(BaseModel):
@@ -192,8 +198,10 @@ class Intelligence:
                 raise ModelFailure("model_token_budget")
             self.charged_tokens -= reserve - actual
             try:
-                decision = Choice.model_validate_json(reply.text)
-            except ValidationError:
+                decision = Choice.model_validate(
+                    json.loads(reply.text, object_pairs_hook=_single_field)
+                )
+            except (ValueError, RecursionError):
                 raise ModelFailure("invalid_structured_output") from None
             if decision.choice not in choices:
                 raise ModelFailure("unsupported_model_choice")

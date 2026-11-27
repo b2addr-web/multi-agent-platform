@@ -13,8 +13,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from .business import WeeklyReport
-from .contracts import AgentName
-from .mcp_sources import SOURCE_PATTERN
+from .contracts import SOURCE_PATTERN, AgentName
 
 
 class Language(StrEnum):

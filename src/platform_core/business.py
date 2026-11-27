@@ -2,33 +2,39 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal
+from datetime import date
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StrictInt, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError, field_validator
 
-from .contracts import AgentName, TaskRequest, TaskResult, TaskStatus
+from .contracts import WEEKLY_OBJECTIVE as WEEKLY_OBJECTIVE
+from .contracts import AgentName, SourceId, TaskRequest, TaskResult, TaskStatus
 from .providers import ModelBudget, ModelProvider, ModelReply
 from .workflow import Finding, Plan, Registry, ScopeError, Step
 
-WEEKLY_OBJECTIVE = (
-    "Analyze company performance and generate a comprehensive weekly business report."
-)
 MAX_INPUT_BYTES = 64 * 1024
+ISO_WEEK_PATTERN = r"^[0-9]{4}-W[0-9]{2}$"
 
 
 class WeeklyRow(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    source_id: str
-    week: str
+    source_id: SourceId
+    week: Annotated[str, Field(pattern=ISO_WEEK_PATTERN)]
     currency: Literal["SAR"] = "SAR"
-    orders: StrictInt
+    orders: Annotated[StrictInt, Field(ge=0)]
     revenue_halalas: StrictInt
     operating_cost_halalas: StrictInt
     campaign_spend_halalas: StrictInt
-    conversions: StrictInt
+    conversions: Annotated[StrictInt, Field(ge=0)]
     # Physical source IDs for each metric. Legacy snapshots use their own source ID.
     lineage: dict[str, tuple[str, ...]] | None = None
+
+    @field_validator("week")
+    @classmethod
+    def check_iso_week(cls, week: str) -> str:
+        date.fromisocalendar(int(week[:4]), int(week[6:]), 1)
+        return week
 
     @property
     def citations(self) -> list[str]:

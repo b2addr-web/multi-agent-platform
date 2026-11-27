@@ -9,7 +9,7 @@ from typing import Annotated, Any
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .business import WeeklyRow
-from .mcp_sources import SourceId
+from .contracts import SourceId
 
 MAX_ROWS = 1000
 MAX_COLS = 32

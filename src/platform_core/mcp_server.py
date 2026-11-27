@@ -4,9 +4,10 @@ import argparse
 import asyncio
 import logging
 import sys
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from io import TextIOWrapper
 from pathlib import Path
 from typing import Annotated, Literal, TypeVar
 from uuid import UUID
@@ -24,12 +25,12 @@ from .business import (
     WeeklyRow,
     business_registry,
 )
-from .contracts import AgentName, TaskRequest
+from .contracts import AgentName, SourceId, TaskRequest
 from .data_connectors import default_registry
 from .data_schema import HubSnapshot, Quality
 from .demo import demo_results
 from .intelligence import Advice, run_intelligent_report
-from .mcp_sources import SourceId, load_sources
+from .mcp_sources import load_sources
 from .model_transport import ModelFailure
 from .providers import FakeProvider, ModelBudget, ModelReply
 from .report_document import Format, Language, ReportError, approved_snapshot, load_theme
@@ -47,6 +48,7 @@ from .workflow import (
 )
 
 TOOL_TIMEOUT_SECONDS = 5.0
+MAX_STDIN_CHARS = 65536
 MAX_CONCURRENT_CALLS = 4
 Analysis = Literal[AgentName.SALES, AgentName.FINANCE, AgentName.MARKETING]
 _LOG = logging.getLogger(__name__)
@@ -382,9 +384,22 @@ def _tool(
 
 
 async def serve(tools: LocalTools, *, timeout_seconds: float = TOOL_TIMEOUT_SECONDS) -> None:
+    from anyio import AsyncFile, to_thread
     from mcp import types
     from mcp.server import Server, ServerRequestContext
     from mcp.server.stdio import stdio_server
+
+    class BoundedInput(AsyncFile[str]):
+        def __init__(self, stream: TextIOWrapper) -> None:
+            super().__init__(stream)
+            self.stream = stream
+
+        async def __aiter__(self) -> AsyncIterator[str]:
+            while frame := await to_thread.run_sync(self.stream.readline, MAX_STDIN_CHARS + 1):
+                if len(frame) > MAX_STDIN_CHARS:
+                    _LOG.warning("mcp_frame_limit")
+                    return
+                yield frame
 
     definitions = (
         _tool(tools.list_agents, "List seven workflow agents.", Arguments, AgentsOutput),
@@ -555,8 +570,12 @@ async def serve(tools: LocalTools, *, timeout_seconds: float = TOOL_TIMEOUT_SECO
         on_list_tools=list_tools,
         on_call_tool=call_tool,
     )
-    async with stdio_server() as (read_stream, write_stream):
-        await server.run(read_stream, write_stream, server.create_initialization_options())
+    stdin = TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace")
+    try:
+        async with stdio_server(stdin=BoundedInput(stdin)) as (read_stream, write_stream):
+            await server.run(read_stream, write_stream, server.create_initialization_options())
+    finally:
+        stdin.detach()
 
 
 def main(argv: Sequence[str] | None = None) -> int:
