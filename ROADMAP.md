@@ -40,8 +40,15 @@
 - [ ] Broader local model, workload, and platform interoperability checks
 - Preserve the former Phase 2B's persistence, permissions and restart-recovery work as requirements for the applicable local or shared deployment
 
+## Reviewed document generation (Phase 6)
+
+- [x] Bilingual PDF, Excel, PowerPoint, Markdown and JSON exports from one approved run
+- [x] Local CLI and opt-in stdio MCP publication, with post-render content checks
+- [x] Synthetic examples from Excel, CSV and JSON
+- [ ] Broader native viewer and operating system compatibility
+
 Hosted UI, billing, and subscriptions are retired product requirements.
 
 ## ملخص خارطة الطريق
 
-اكتمل أساس التشغيل المحلي وخادم MCP عبر `stdio`. تظل اختبارات بقية العملاء وGitHub CI مفتوحة. تلي هذه المرحلة بعد المراجعة موصلات البيانات، والتخزين المحلي عند الحاجة، ومحوّلات النماذج المحلية والخارجية. نشر المشروع واعتماد الرخصة قراران منفصلان.
+اكتمل التشغيل المحلي وخادم MCP ومركز تكامل البيانات والتصدير بخمس صيغ. تبقى مصفوفة عارضي المستندات، والتحقق من PostgreSQL الحي وGitHub CI مفتوحة. يخضع النشر واعتماد الرخصة لموافقة منفصلة.

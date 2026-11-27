@@ -1,4 +1,4 @@
-"""Local read-only MCP transport backed by the existing workflow and reviewer."""
+"""Local MCP transport for analysis and opt-in publication of reviewed reports."""
 
 import argparse
 import asyncio
@@ -32,6 +32,8 @@ from .intelligence import Advice, run_intelligent_report
 from .mcp_sources import SourceId, load_sources
 from .model_transport import ModelFailure
 from .providers import FakeProvider, ModelBudget, ModelReply
+from .report_document import Format, Language, ReportError, approved_snapshot, load_theme
+from .report_service import Receipt, ReportCatalog, ReportReview, ReportStatus
 from .workflow import (
     Finding,
     Limits,
@@ -65,6 +67,15 @@ class SourceArguments(Arguments):
 class ReviewArguments(SourceArguments):
     report: WeeklyReport
     sources: Annotated[list[SourceId], Field(max_length=16)]
+
+
+class ReportArguments(Arguments):
+    report_id: UUID
+
+
+class ExportArguments(ReportArguments):
+    format: Format
+    language: Language = Language.EN
 
 
 class AgentInfo(BaseModel):
@@ -161,10 +172,12 @@ class LocalTools:
         settings: AISettings | None = None,
         *,
         hub: HubSnapshot | None = None,
+        reports: ReportCatalog | None = None,
     ) -> None:
         self.sources = dict(sources)
         self.settings = settings or AISettings()
         self.hub = hub
+        self.reports = reports
         self.agents = {
             item.name: AgentInfo(
                 agent_id=item.name,
@@ -250,6 +263,10 @@ class LocalTools:
         return await self._analysis(args, AgentName.MARKETING)
 
     async def generate_business_report(self, args: SourceArguments) -> ReportOutput:
+        report, _ = await self._generate(args)
+        return report
+
+    async def _generate(self, args: SourceArguments) -> tuple[ReportOutput, int]:
         advice = None
         if self.settings.mode == Mode.DETERMINISTIC:
             result = await self._execute(args.source_id)
@@ -262,15 +279,19 @@ class LocalTools:
             except ModelFailure as exc:
                 raise ToolFailure(str(exc)) from None
         assert result.report is not None
-        return ReportOutput(
+        report = ReportOutput(
             execution_id=result.id,
             agents=list(dict.fromkeys(AgentName(event.agent_id) for event in result.events)),
             sources=result.report.sources,
             report=WeeklyReport.model_validate(result.report.output),
             mode=self.settings.mode,
             advice=advice,
-            lineage=self.hub.records if self.hub is not None else None,
+            lineage=(
+                self.hub.records if self.hub is not None and self.hub.id == args.source_id else None
+            ),
         )
+
+        return report, sum(event.code == "revision_requested" for event in result.events)
 
     async def review_report(self, args: ReviewArguments) -> ReviewOutput:
         row = self._source(args.source_id)
@@ -278,6 +299,38 @@ class LocalTools:
             row, row, args.report.model_dump(), args.sources, row.citations
         )
         return ReviewOutput(verified=not findings, findings=findings)
+
+    def _reports(self) -> ReportCatalog:
+        if self.reports is None:
+            raise ReportError("report_output_disabled")
+        return self.reports
+
+    async def request_approved_report(self, args: SourceArguments) -> ReportStatus:
+        catalog = self._reports()
+        result, corrections = await self._generate(args)
+        review = await self.review_report(
+            ReviewArguments(source_id=args.source_id, report=result.report, sources=result.sources)
+        )
+        return catalog.register(
+            approved_snapshot(
+                result.execution_id,
+                result.report,
+                result.sources,
+                result.lineage,
+                result.agents,
+                verified=review.verified,
+                corrections=corrections,
+            )
+        )
+
+    async def export_approved_report(self, args: ExportArguments) -> Receipt:
+        return await self._reports().export(args.report_id, args.language, args.format)
+
+    async def get_report_status(self, args: ReportArguments) -> ReportStatus:
+        return self._reports().status(args.report_id)
+
+    async def get_report_review(self, args: ReportArguments) -> ReportReview:
+        return self._reports().review(args.report_id)
 
     async def run_demo(self, args: Arguments) -> DemoOutput:
         return DemoOutput(scenarios=await demo_results())
@@ -411,6 +464,34 @@ async def serve(tools: LocalTools, *, timeout_seconds: float = TOOL_TIMEOUT_SECO
                 )
             }
         )
+    if tools.reports is not None:
+        report_tools = (
+            _tool(
+                tools.request_approved_report,
+                "Run all agents and hold an approved report.",
+                SourceArguments,
+                ReportStatus,
+            ),
+            _tool(
+                tools.export_approved_report,
+                "Verify and publish a selected format locally.",
+                ExportArguments,
+                Receipt,
+            ),
+            _tool(
+                tools.get_report_status,
+                "Show approval and export receipts for this session.",
+                ReportArguments,
+                ReportStatus,
+            ),
+            _tool(
+                tools.get_report_review,
+                "Show deterministic checks and source references.",
+                ReportArguments,
+                ReportReview,
+            ),
+        )
+        registered.update((item.name, item) for item in report_tools)
     catalog = [
         types.Tool(
             name=item.name,
@@ -418,7 +499,7 @@ async def serve(tools: LocalTools, *, timeout_seconds: float = TOOL_TIMEOUT_SECO
             input_schema=item.input_model.model_json_schema(),
             output_schema=item.output_model.model_json_schema(mode="serialization"),
             annotations=types.ToolAnnotations(
-                read_only_hint=True,
+                read_only_hint=item.name != "export_approved_report",
                 destructive_hint=False,
                 open_world_hint=False,
             ),
@@ -454,7 +535,7 @@ async def serve(tools: LocalTools, *, timeout_seconds: float = TOOL_TIMEOUT_SECO
                 result = await item.invoke(params.arguments or {})
         except ValidationError:
             return failure("invalid_arguments")
-        except ToolFailure as exc:
+        except (ToolFailure, ReportError) as exc:
             return failure(str(exc))
         except TimeoutError:
             return failure("tool_timeout")
@@ -479,13 +560,17 @@ async def serve(tools: LocalTools, *, timeout_seconds: float = TOOL_TIMEOUT_SECO
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run the local, read-only stdio MCP server.")
+    parser = argparse.ArgumentParser(description="Run the local stdio MCP server.")
     parser.add_argument("--root", type=Path, help="Operator-controlled local snapshot directory.")
     parser.add_argument("--source", action="append", default=[], metavar="ID=RELATIVE_JSON")
     parser.add_argument(
         "--config", type=Path, help="Explicit operator-selected TOML configuration."
     )
+    parser.add_argument("--report-output", type=Path, help="Enable report tools in this directory.")
+    parser.add_argument("--report-theme", type=Path, help="Operator-selected report theme TOML.")
     args = parser.parse_args(argv)
+    if args.report_theme is not None and args.report_output is None:
+        parser.error("--report-theme requires --report-output")
     try:
         import mcp  # noqa: F401
     except ImportError:
@@ -512,7 +597,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             if settings.mode == Mode.DETERMINISTIC
             else settings.run_timeout_seconds + 1
         )
-        await serve(LocalTools(sources, settings, hub=hub), timeout_seconds=timeout)
+        try:
+            reports = (
+                ReportCatalog(args.report_output, load_theme(args.report_theme))
+                if args.report_output is not None
+                else None
+            )
+        except (ReportError, OSError):
+            print("Invalid MCP report output directory or theme.", file=sys.stderr)
+            return 2
+        await serve(
+            LocalTools(sources, settings, hub=hub, reports=reports), timeout_seconds=timeout
+        )
         return 0
 
     try:

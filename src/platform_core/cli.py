@@ -22,6 +22,8 @@ from .contracts import TaskRequest
 from .demo import main as run_demo
 from .mcp_server import LocalTools, SourceArguments, ToolFailure
 from .providers import FakeProvider
+from .report_document import Format, Language, ReportError, load_theme
+from .report_service import ReportCatalog
 from .workflow import Principal, State, WorkflowEngine
 
 
@@ -95,12 +97,48 @@ async def inspect_hub(path: Path) -> int:
     return 0 if hub.row is not None else 1
 
 
+async def publish_report(
+    config: Path,
+    source: str,
+    directory: Path,
+    theme: Path | None,
+    languages: list[Language],
+    formats: list[Format],
+) -> int:
+    try:
+        settings, sources, hub = await runtime_config(config)
+        arguments = SourceArguments(source_id=source)
+        catalog = ReportCatalog(directory, load_theme(theme))
+        tools = LocalTools(sources, settings, hub=hub, reports=catalog)
+        status = await tools.request_approved_report(arguments)
+        for language in dict.fromkeys(languages):
+            for fmt in dict.fromkeys(formats):
+                await catalog.export(status.report_id, language, fmt)
+    except (ToolFailure, ReportError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    except (OSError, RuntimeError, ValueError):
+        print("Invalid report configuration.", file=sys.stderr)
+        return 2
+    print(catalog.status(status.report_id).model_dump_json())
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the local multi-agent reporting workflow.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("demo", help="Run the two-tenant synthetic scenarios.")
     quality = commands.add_parser("quality", help="Inspect configured sources without raw records.")
     quality.add_argument("--config", type=Path, required=True)
+    report = commands.add_parser("report", help="Generate once and export a reviewed report.")
+    report.add_argument("--config", type=Path, required=True)
+    report.add_argument("--source", required=True)
+    report.add_argument("--output-dir", type=Path, required=True)
+    report.add_argument("--theme", type=Path)
+    report.add_argument("--language", type=Language, choices=list(Language), action="append")
+    report.add_argument(
+        "--format", type=Format, choices=list(Format), action="append", required=True
+    )
     weekly = commands.add_parser("weekly", help="Review a weekly snapshot from a local JSON file.")
     selection = weekly.add_mutually_exclusive_group(required=True)
     selection.add_argument("--input", type=Path)
@@ -112,6 +150,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command == "quality":
         return asyncio.run(inspect_hub(args.config))
+    if args.command == "report":
+        return asyncio.run(
+            publish_report(
+                args.config,
+                args.source,
+                args.output_dir,
+                args.theme,
+                args.language or [Language.EN],
+                args.format,
+            )
+        )
     if args.config is not None:
         if not args.source:
             parser.error("--config requires --source")

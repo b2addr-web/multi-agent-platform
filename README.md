@@ -16,6 +16,10 @@ uv run --no-sync multi-agent weekly --input examples/weekly.json
 
 The demo exercises two synthetic tenants, a corrected profit, and a denied cross-tenant read. The weekly command reads one local regular JSON file up to 64 KiB and prints the reviewed report to stdout. Use the example as the schema. Amounts are integer halalas and the current workflow supports SAR. The example yields 42 orders, 12,500 SAR in revenue, and 4,300 SAR in profit. Invalid input exits with status 2 and workflow failure with status 1.
 
+## Export reviewed reports
+
+The optional `reports` extra adds local PDF, Excel and PowerPoint export. Generate Arabic and English files from one approved run, or use Markdown and JSON on the core installation. The [reporting guide](docs/REPORTING.md) covers CLI, MCP, templates and sample generation.
+
 ## Docker
 
 ```sh

@@ -31,4 +31,19 @@ The optional AI extra uses the existing HTTPX dependency for REST requests. Mode
 
 The optional Excel extra adds openpyxl (MIT), its et-xmlfile dependency (MIT), and defusedxml (PSF). The hub uses the existing HTTPX, MCP SDK, and asyncpg extras for network and PostgreSQL access. [openpyxl package metadata](https://pypi.org/project/openpyxl/3.1.5/)
 
+## Optional report exporters
+
+The reporting extra declares fpdf2 (LGPL-3.0-only), uharfbuzz (Apache 2.0),
+pypdf (BSD-3-Clause), openpyxl (MIT) and python-pptx (MIT). The locked
+Windows installation also includes FontTools (MIT), Pillow (MIT-CMU), lxml
+(BSD-3-Clause), and XlsxWriter (BSD-2-Clause). Dependencies are installed
+separately through the optional extra. Review LGPL and bundled native-library
+obligations if distributing an installer or an image with the full extra.
+
+The embedded [Noto Sans Arabic font](https://github.com/google/fonts/tree/main/ofl/notosansarabic)
+ships with its own [SIL Open Font License](../src/platform_core/report_assets/OFL.txt).
+The unmodified TTF has SHA-256
+`63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e`.
+لا تحدد رخصة الخط أو اعتماداته رخصة المشروع، ويظل اعتماد رخصة المشروع معلقًا.
+
 Before distributing any package or image, verify the shipped license texts, platform-specific wheels and native components, and preserve notices as required. Review the Docker Python base and OS packages separately. For any distributed MPL-covered files, review file-level source and notice obligations. Windows package metadata alone does not cover those release artifacts. [MPL FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/)

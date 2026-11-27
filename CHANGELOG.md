@@ -1,5 +1,11 @@
 # Changelog | سجل التغييرات
 
+## Unreleased — Reviewed document generation
+
+- Export a single approved report as bilingual PDF, Excel, PowerPoint, Markdown and JSON.
+- Compare opened artifacts, visible numbers, native chart values and source attribution before publication.
+- Enable session-scoped exports from MCP when an operator configures an output directory.
+
 ## Unreleased — Data integration hub
 
 - Added seven read-only connectors, weekly normalization and blocking quality diagnostics.

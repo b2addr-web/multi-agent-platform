@@ -33,6 +33,10 @@ An optional human gate precedes draft generation. It authorizes the step, includ
 
 The reviewer checks the draft against the scoped input snapshot, validates report shape, checks period and currency, and reconciles integer halala amounts. With CLI input, verification is against the selected file, whose source ID is supplied by its author. Audit events contain trusted execution identifiers, step status, duration, fixed error/finding codes, and token/cost counters.
 
+## Report publication
+
+The workflow and deterministic reviewer produce the authoritative counts and source citations. The optional document layer freezes those approved values, builds a bilingual view and feeds format-specific renderers. Office charts use editable native datasets. A separate verifier reopens each candidate, then the publisher re-reads the staged bytes and creates the final file exclusively inside the operator's directory. CLI and stdio MCP share the same catalog and approval gate.
+
 ## ملخص المعمارية
 
 تقرأ واجهة الطرفية ملفًا محليًا محددًا وتُنشئ هوية تنفيذ محلية، ثم يوجّه المدير الوكلاء وفق الاعتماديات والحدود الحالية. يتحقق المراجع من اتساق التقرير مع لقطة البيانات المختارة. تبقى حالة التنفيذ في الذاكرة. يستخدم خادم MCP واجهة المحرك نفسها عبر `stdio` ويقصر القراءة على مصادر الإقلاع المحددة. يُضاف SQLite عند الحاجة إلى حفظ الحالة، ويظل PostgreSQL خيارًا للتشغيل المشترك.

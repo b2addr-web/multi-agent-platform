@@ -71,3 +71,7 @@ The default server uses deterministic code and the simulated planner. Client-sid
 - «أنشئ تقريرًا أسبوعيًا مُراجعًا» لاستخدام `generate_business_report`. ويمكن فحص التقرير عبر `review_report` بإرسال التقرير ومصادره.
 
 إذا انقطع الاتصال عند البدء، راجع مسار المفسّر واعتماد MCP وإعدادات المصدر في سجل `stderr` الخاص بالعميل. إذا لم يظهر مصدر، تحقق من مطابقة المعرّف داخل JSON وإعادة تشغيل العملية. لا تمرر مسارات ملفات عبر المحادثة. المحرك يحسب الأرقام حتميًا، وأي نموذج يستخدمه العميل في المحادثة يعمل بصورة منفصلة عن الخادم.
+## Report publication
+
+The optional report tools appear when `--report-output` is configured. See the
+[English reporting guide](REPORTING.md) and [دليل التصدير](REPORTING.ar.md).

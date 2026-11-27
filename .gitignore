@@ -16,3 +16,4 @@ coverage.xml
 htmlcov/
 examples/hub/sales.xlsx
 examples/hub/demo.sqlite
+/output/report-samples/
