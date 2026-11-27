@@ -1,6 +1,7 @@
 import asyncio
 import json
 from decimal import Decimal
+from gzip import compress
 from pathlib import Path
 
 import httpx
@@ -240,3 +241,20 @@ def test_tool_calls_from_provider_are_refused() -> None:
     adapter = RestProvider(ProviderName.OPENAI, "test", None, 1, "stub")
     with pytest.raises(ModelFailure, match="invalid_provider_response"):
         adapter._response(json.dumps(data).encode())
+
+
+def test_model_transport_rejects_compressed_response(monkeypatch: pytest.MonkeyPatch) -> None:
+    original = httpx.AsyncClient
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.headers["accept-encoding"] == "identity"
+        return httpx.Response(200, headers={"content-encoding": "gzip"}, content=compress(b"{}"))
+
+    def mock_client(**kwargs: object) -> httpx.AsyncClient:
+        assert kwargs == {"trust_env": False, "follow_redirects": False}
+        return original(transport=httpx.MockTransport(respond))
+
+    monkeypatch.setattr(httpx, "AsyncClient", mock_client)
+    provider = RestProvider(ProviderName.OLLAMA, "test", None, 1)
+    with pytest.raises(ModelFailure, match="provider_response_encoding"):
+        asyncio.run(provider.complete(StructuredRequest("Classify", {}, ("weekly_report",), 96)))

@@ -1,5 +1,11 @@
 # Changelog | سجل التغييرات
 
+## Draft v0.1.0 — Release candidate verification
+
+- Bound render concurrency across canceled exports and reject encoded model responses before buffering.
+- Validate a clean install, Windows and Linux suites, a Docker smoke run, and a local PostgreSQL read-only role.
+- Prepare bilingual quick starts, synthetic previews, and community templates. [Draft release notes](docs/RELEASE-NOTES-v0.1.0.md)
+
 ## Unreleased — Reviewed document generation
 
 - Export a single approved report as bilingual PDF, Excel, PowerPoint, Markdown and JSON.

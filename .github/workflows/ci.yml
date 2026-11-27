@@ -29,6 +29,13 @@ jobs:
       - run: uv run --no-sync ruff check .
       - run: uv run --no-sync mypy
       - run: uv run --no-sync multi-agent weekly --input examples/weekly.json
+      - name: Verify installable distributions
+        if: matrix.python == '3.12'
+        run: |
+          uv build
+          uv venv --python python .venv/release-smoke
+          uv pip install --python .venv/release-smoke/bin/python dist/*.whl
+          .venv/release-smoke/bin/multi-agent weekly --input examples/weekly.json
       - run: uv export --locked --all-extras --no-emit-project --no-hashes --output-file .venv/audit-requirements.txt
       - run: uv run --no-sync pip-audit -r .venv/audit-requirements.txt --no-deps --disable-pip --strict --progress-spinner off
       - name: Build and test the offline container

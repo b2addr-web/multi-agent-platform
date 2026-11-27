@@ -2,6 +2,7 @@
 name = "multi-agent-platform"
 version = "0.1.0"
 description = "Local-first multi-agent orchestration and deterministic business reporting."
+readme = "README.md"
 requires-python = ">=3.11,<3.14"
 dependencies = [
   "pydantic>=2.10,<3.0",
@@ -46,6 +47,10 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/platform_core"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/examples", "/docs", "/pyproject.toml", "/uv.lock", "/*.md"]
+exclude = ["/examples/hub/sales.xlsx", "/examples/hub/demo.sqlite"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]

@@ -7,6 +7,7 @@ from dataclasses import replace
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+from threading import Event
 from uuid import uuid4
 from zipfile import ZipFile
 
@@ -173,6 +174,36 @@ def test_verification_failure_is_not_published(tmp_path: Path, approved: Approve
     with pytest.raises(ReportError, match="export_verification_failed"):
         asyncio.run(catalog.export(status.report_id, Language.EN, Format.JSON))
     assert catalog.status(status.report_id).exports == ()
+    assert not list(tmp_path.iterdir())
+
+
+def test_cancelled_render_keeps_its_slot_until_the_worker_finishes(
+    tmp_path: Path, approved: Approved
+) -> None:
+    entered, release = Event(), Event()
+
+    class PausedCatalog(ReportCatalog):
+        def _prepare(self, report: Approved, language: Language, fmt: Format) -> bytes:
+            entered.set()
+            assert release.wait(5)
+            return super()._prepare(report, language, fmt)
+
+    async def scenario() -> None:
+        catalog = PausedCatalog(tmp_path, Theme())
+        catalog.register(approved)
+        export = asyncio.create_task(catalog.export(approved.id, Language.EN, Format.JSON))
+        try:
+            assert await asyncio.to_thread(entered.wait, 3)
+            export.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await export
+            with pytest.raises(ReportError, match="report_export_busy"):
+                await catalog.export(approved.id, Language.AR, Format.JSON)
+            assert not list(tmp_path.iterdir())
+        finally:
+            release.set()
+
+    asyncio.run(scenario())
     assert not list(tmp_path.iterdir())
 
 

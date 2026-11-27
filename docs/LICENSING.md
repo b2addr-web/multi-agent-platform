@@ -8,6 +8,8 @@
 
 ## Dependency review
 
+The v0.1.0 review covers all 95 locked entries other than the project itself. [Locked dependency license inventory](DEPENDENCY-LICENSES.md)
+
 Reviewed license metadata for the installed Windows Python environment with all extras on 2026-11-26. The following is a release-preparation inventory of direct dependencies and consequential transitives. Record separate reviews for any future connector, model weights, or additional artifacts.
 
 | Scope | Component | Declared license |

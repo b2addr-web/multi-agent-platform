@@ -49,7 +49,7 @@ class ReportCatalog:
         self.theme = theme
         self._approvals: dict[UUID, Approved] = {}
         self._exports: dict[UUID, dict[tuple[Language, Format], Receipt]] = {}
-        self._rendering = asyncio.Lock()
+        self._rendering: asyncio.Task[bytes] | None = None
 
     def register(self, report: Approved) -> ReportStatus:
         if len(self._approvals) >= MAX_APPROVALS:
@@ -93,11 +93,20 @@ class ReportCatalog:
     async def export(self, report_id: UUID, language: Language, fmt: Format) -> Receipt:
         report = self._report(report_id)
         key = language, fmt
-        async with self._rendering:
-            # Pure work can continue after client cancellation, but cannot publish files.
-            if key in self._exports[report_id]:
-                raise ReportError("report_already_exported")
-            payload = await asyncio.to_thread(self._prepare, report, language, fmt)
+        if key in self._exports[report_id]:
+            raise ReportError("report_already_exported")
+        if self._rendering is not None:
+            raise ReportError("report_export_busy")
+
+        def clear(task: asyncio.Task[bytes]) -> None:
+            self._rendering = None
+            if not task.cancelled():
+                task.exception()
+
+        task = asyncio.create_task(asyncio.to_thread(self._prepare, report, language, fmt))
+        self._rendering = task
+        try:
+            payload = await asyncio.shield(task)
             name = f"weekly-{report.week}-{report.id.hex}-{language.value}.{fmt.value}"
             self.output.publish(name, payload)
             receipt = Receipt(
@@ -109,3 +118,9 @@ class ReportCatalog:
             )
             self._exports[report_id][key] = receipt
             return receipt
+        finally:
+            if task.done():
+                clear(task)
+            else:
+                # A timed-out client cannot publish or queue more threads while this finishes.
+                task.add_done_callback(clear)

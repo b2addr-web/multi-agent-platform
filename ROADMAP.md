@@ -32,7 +32,8 @@
 ## Local data, persistence, and model integrations
 
 - [x] Read-only Excel, CSV, JSON, REST, SQLite, PostgreSQL, and external MCP connectors with quality checks and lineage
-- [ ] Exercise PostgreSQL against a provisioned local instance and test approved external HTTPS endpoints
+- [x] Exercise PostgreSQL against a provisioned local instance with read and denial cases
+- [ ] Test approved external HTTPS endpoints
 - [ ] Signed webhook adapters
 - Add SQLite when durable state is needed and preserve PostgreSQL as an optional backend
 - [x] Optional Ollama, OpenAI, Anthropic, Gemini, and compatible model transports with schema and budget checks
@@ -49,6 +50,14 @@
 
 Hosted UI, billing, and subscriptions are retired product requirements.
 
+## Proposed v0.1.0
+
+- [x] Local Windows and Linux quality gates, installation and documentation
+- [ ] Maintainer decision on the project license and public publication
+- [ ] GitHub-hosted CI and native Office Arabic visual verification
+
+[Release verification and compatibility limits](docs/RELEASE-QA.md)
+
 ## ملخص خارطة الطريق
 
-اكتمل التشغيل المحلي وخادم MCP ومركز تكامل البيانات والتصدير بخمس صيغ. تبقى مصفوفة عارضي المستندات، والتحقق من PostgreSQL الحي وGitHub CI مفتوحة. يخضع النشر واعتماد الرخصة لموافقة منفصلة.
+اكتمل التشغيل المحلي وخادم MCP ومركز البيانات والتصدير بخمس صيغ واختبار PostgreSQL الحي. تبقى معاينة العربية في Microsoft Office وتشغيل GitHub CI مفتوحين. يخضع اعتماد الرخصة والنشر لموافقة منفصلة.

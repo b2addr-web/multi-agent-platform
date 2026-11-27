@@ -23,6 +23,8 @@ The hub accepts only configured source IDs and paths. It caps inputs at 4 MiB pe
 
 The server caps concurrent tool execution at four calls and uses a five-second default call limit. Opt-in AI runs use their configured model and run deadlines. Application failures use fixed codes and logs go to stderr. SDK-level protocol behavior is distinct from application validation. Review a client's cloud and sharing policies before making local data available through it.
 
+The report server admits one renderer at a time. A canceled request keeps that slot until the render thread exits and cannot publish its output. Concurrent exports can return `report_export_busy`. Model transports require identity-encoded responses and cap raw bytes before parsing.
+
 ## Reporting vulnerabilities | الإبلاغ عن الثغرات
 
 Contact the maintainer privately and include a minimal reproduction with synthetic data. Share impact and affected versions. Keep credentials and real records out of the report. A public release should enable a private security reporting channel before accepting reports.

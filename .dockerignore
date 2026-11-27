@@ -2,9 +2,14 @@
 !Dockerfile
 !pyproject.toml
 !uv.lock
+!README.md
 !src/
 !src/platform_core/
 !src/platform_core/*.py
+!src/platform_core/instructions/
+!src/platform_core/instructions/*.md
+!src/platform_core/report_assets/
+!src/platform_core/report_assets/*
 !examples/
 !examples/weekly.json
 **/__pycache__

@@ -226,6 +226,7 @@ class RestProvider:
         if self.provider != ProviderName.OLLAMA and not self.api_key:
             raise ModelFailure("provider_key_missing")
         headers, payload = self._request(request)
+        headers["Accept-Encoding"] = "identity"
         try:
             async with (
                 asyncio.timeout(self.timeout_seconds),
@@ -236,8 +237,12 @@ class RestProvider:
                     raise RetryableModelFailure("provider_unavailable")
                 if response.status_code != 200:
                     raise ModelFailure("provider_request_rejected")
+                if response.headers.get("content-encoding", "identity").lower() != "identity":
+                    raise ModelFailure("provider_response_encoding")
                 body = bytearray()
-                async for chunk in response.aiter_bytes(chunk_size=8192):
+                # Transport normally exposes raw chunks. Mock transports can return a read body.
+                chunks = response.aiter_bytes if response.is_stream_consumed else response.aiter_raw
+                async for chunk in chunks(chunk_size=8192):
                     body.extend(chunk)
                     if len(body) > _MAX_RESPONSE_BYTES:
                         raise ModelFailure("provider_response_too_large")

@@ -37,8 +37,12 @@ The reviewer checks the draft against the scoped input snapshot, validates repor
 
 The workflow and deterministic reviewer produce the authoritative counts and source citations. The optional document layer freezes those approved values, builds a bilingual view and feeds format-specific renderers. Office charts use editable native datasets. A separate verifier reopens each candidate, then the publisher re-reads the staged bytes and creates the final file exclusively inside the operator's directory. CLI and stdio MCP share the same catalog and approval gate.
 
+The catalog allows one renderer at a time. A canceled caller releases the slot after the background render finishes and has no publication side effect. The model transport and connector boundary limit streamed bytes before parsing. [Observed release compatibility](docs/RELEASE-QA.md)
+
 ## ملخص المعمارية
 
 تقرأ واجهة الطرفية ملفًا محليًا محددًا وتُنشئ هوية تنفيذ محلية، ثم يوجّه المدير الوكلاء وفق الاعتماديات والحدود الحالية. يتحقق المراجع من اتساق التقرير مع لقطة البيانات المختارة. تبقى حالة التنفيذ في الذاكرة. يستخدم خادم MCP واجهة المحرك نفسها عبر `stdio` ويقصر القراءة على مصادر الإقلاع المحددة. يُضاف SQLite عند الحاجة إلى حفظ الحالة، ويظل PostgreSQL خيارًا للتشغيل المشترك.
 
 يمكن تفعيل الذكاء الاختياري عبر ملف إعداد المشغّل. يقبل المحرك اختيارات منظمة ومحددة فقط، ويولّد الملاحظات من مؤشرات تحقق منها المراجع البرمجي.
+
+تفحص طبقة التصدير محتوى كل ملف قبل حفظه في مجلد المشغّل. يحجز الطلب الملغى خانة التصدير حتى ينتهي عمله في الخلفية، ولا يُنشر ملفه.

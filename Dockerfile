@@ -1,7 +1,7 @@
 FROM python:3.12-slim AS build
 WORKDIR /opt/app
 RUN python -m pip install --no-cache-dir uv==0.13.10
-COPY pyproject.toml uv.lock ./
+COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
 RUN uv sync --locked --no-editable --python /usr/local/bin/python
 
