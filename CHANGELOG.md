@@ -2,6 +2,11 @@
 
 ## Unreleased — Local Power BI
 
+- Reconcile the latest complete ISO week only after verifying every branch expense
+  and every campaign spend record for all seven days.
+- Guard financial measures against mismatched filters and suppress campaign and
+  budget comparisons when their source coverage is incomplete.
+
 - Add an opt-in Power BI agent, local CLI and seven MCP operations for validated CSV star schemas.
 - Generate bilingual native PBIP projects with PBIR reports, TMDL models, Power Query and DAX queries.
 - Reconcile financial values independently and block duplicate JSON keys before input dispatch.

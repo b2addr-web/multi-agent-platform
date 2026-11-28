@@ -15,10 +15,20 @@ from platform_core.bi_agent import (
     BIReceiptRef,
     PowerBIAgent,
     project_files,
+    review_week,
     verify_payloads,
 )
 from platform_core.bi_analysis import forecast, independent_totals, measures, trends
-from platform_core.bi_data import BIError, Dataset, days, load_dataset, write_demo
+from platform_core.bi_data import (
+    INPUTS,
+    BIError,
+    Dataset,
+    Row,
+    csv_text,
+    days,
+    load_dataset,
+    write_demo,
+)
 from platform_core.bi_native import MODEL, PAGE_NAMES, REPORT
 from platform_core.cli import read_weekly_row
 from platform_core.json_input import load_json
@@ -138,6 +148,127 @@ def test_large_demo_uses_independent_controls(tmp_path: Path) -> None:
     assert ("2025-08-15",) == tuple(row[0] for row in analysis["anomalies"][:1])  # type: ignore[index]
     assert independent_totals(data)["revenue_minor"] == 2_251_838_915
     assert forecast(data)["status"] == "available"
+
+
+def test_reported_expense_deletion_never_reconciles_incomplete_week(tmp_path: Path) -> None:
+    root = tmp_path / "weekly"
+    write_demo(root)
+    full = load_dataset(root)
+    original = asyncio.run(review_week(full))
+    assert (original["week"], original["profit_minor"]) == ("2025-W52", 5_037_064)
+
+    expense = root / "Expense.csv"
+    contents = expense.read_bytes()
+    deleted = b"2025-12-28,1,120000\n"
+    assert contents.count(deleted) == 1
+    expense.write_bytes(contents.replace(deleted, b""))
+    incomplete = load_dataset(root)
+    revised = asyncio.run(review_week(incomplete))
+    assert revised["week"] == "2025-W51"
+    assert revised["latest_candidate_week"] == "2025-W52"
+    assert revised["profit_minor"] != 5_157_064
+    assert "Net Profit" not in measures(incomplete)
+    assert "net_profit_minor" not in independent_totals(incomplete)
+
+
+@pytest.fixture
+def full_week(input_root: Path) -> Path:
+    model = load_dataset(input_root)
+    for table, row in (
+        ("Branch", (2, "Branch 2", "West")),
+        ("Campaign", (2, "Campaign 2", "Social")),
+    ):
+        (input_root / f"{table}.csv").write_bytes(
+            csv_text(INPUTS[table], iter((*model.rows[table], row))).encode()
+        )
+    span = [day.isoformat() for day in days(date(2025, 12, 22), date(2025, 12, 28))]
+    raw: dict[str, list[Row]] = {
+        "Sales": [(i, day, 1, 1, 1, 1, 1000, 0, 0, 200) for i, day in enumerate(span, 1)],
+        "Expense": [(day, key, 100) for day in span for key in (1, 2)],
+        "Budget": [(day, key, 800) for day in span for key in (1, 2)],
+        "Marketing": [(day, key, 50, 100, 1) for day in span for key in (1, 2)],
+    }
+    for name, rows in raw.items():
+        (input_root / f"{name}.csv").write_bytes(csv_text(INPUTS[name], iter(rows)).encode())
+    return input_root
+
+
+@pytest.mark.parametrize("table", ["Expense", "Marketing", "Budget"])
+def test_financial_completeness_by_entity_and_day(full_week: Path, table: str) -> None:
+    data = load_dataset(full_week)
+    intact = asyncio.run(review_week(data))
+    assert (intact["week"], intact["profit_minor"]) == ("2025-W52", 3500)
+    file = full_week / f"{table}.csv"
+    contents = file.read_bytes().splitlines(keepends=True)
+    assert contents[-1].startswith(b"2025-12-28,2,")
+    file.write_bytes(b"".join(contents[:-1]))
+    incomplete = load_dataset(full_week)
+    review = asyncio.run(review_week(incomplete))
+    catalog = measures(incomplete)
+    assert {
+        "Gross Profit",
+        "Total Revenue",
+        "Cost of Goods",
+        "Average Order Value",
+    } <= catalog.keys()
+    assert ("Budget Variance" in catalog) == (table != "Budget")
+    assert ("Budget Revenue" in catalog) == (table != "Budget")
+    assert ("Campaign Spend" in catalog) == (table != "Marketing")
+    assert ("ROAS" in catalog) == (table != "Marketing")
+    assert ("Customer Acquisition Cost" in catalog) == (table != "Marketing")
+    assert bool(trends(incomplete)["campaign"]) == (table != "Marketing")
+    assert (trends(incomplete)["budget_variance_minor"] is not None) == (table != "Budget")
+    for name in ("Total Cost", "Net Profit", "Profit Margin"):
+        assert (name in catalog) == (table == "Budget")
+    if table == "Budget":
+        assert review == intact
+    else:
+        assert review == {"status": "insufficient_common_week"}
+
+
+@pytest.mark.parametrize(
+    "filename, row",
+    [
+        ("Expense.csv", b"2025-12-28,2,999\n"),
+        ("Marketing.csv", b"2025-12-28,2,999,100,1\n"),
+        ("Budget.csv", b"2025-12-28,2,999\n"),
+    ],
+)
+def test_conflicting_financial_grain_is_rejected(
+    full_week: Path, filename: str, row: bytes
+) -> None:
+    source = full_week / filename
+    source.write_bytes(source.read_bytes() + row)
+    with pytest.raises(BIError, match="duplicate_grain_key"):
+        load_dataset(full_week)
+
+
+def test_financial_scope_keeps_shared_filters_and_blocks_incomparable_grains(
+    full_week: Path,
+) -> None:
+    data = load_dataset(full_week)
+    formulas = {key: measure.dax for key, measure in measures(data).items()}
+    for expression in (
+        "ISCROSSFILTERED(Product)",
+        "ISCROSSFILTERED(Customer)",
+        "ISFILTERED(Sales)",
+    ):
+        assert expression in formulas["Total Cost"] and expression in formulas["Budget Revenue"]
+    for expression in (
+        "ISCROSSFILTERED(Branch)",
+        "ISCROSSFILTERED(Campaign)",
+        "ISFILTERED(Expense)",
+        "ISFILTERED(Marketing)",
+    ):
+        assert expression in formulas["Total Cost"] and expression not in formulas["Budget Revenue"]
+    assert "ISFILTERED(Budget)" in formulas["Budget Revenue"]
+    assert "ISFILTERED(Calendar)" not in formulas["Total Cost"]
+    assert "NOT ISBLANK([Total Cost])" in formulas["Net Profit"]
+    assert "DIVIDE([Net Profit], [Total Revenue])" == formulas["Profit Margin"]
+    assert "ISFILTERED" not in formulas["Gross Profit"]
+    assert sum(int(row[1]) for row in data.rows["Quality"]) == sum(
+        value for table, value in data.counts.items() if table != "Quality"
+    )
 
 
 def test_native_generation_and_tamper_rejection(input_root: Path, tmp_path: Path) -> None:

@@ -60,18 +60,28 @@ def complete_history(data: Dataset) -> bool:
     )
 
 
-_SALES_SCOPE = "ISCROSSFILTERED(Product) || ISCROSSFILTERED(Customer)"
+_SALES_SCOPE = "ISCROSSFILTERED(Product) || ISCROSSFILTERED(Customer) || ISFILTERED(Sales)"
+
+
+def covered_dates(data: Dataset, fact: str, dimension: str) -> set[str]:
+    """Find dates with exactly one record for every declared dimension key."""
+    expected = {row[0] for row in data.rows.get(dimension, ())}
+    if not expected:
+        return set()
+    keys_by_date: dict[str, set[int | str]] = defaultdict(set)
+    duplicates: set[str] = set()
+    for row in data.rows.get(fact, ()):
+        day, key = str(row[0]), row[1]
+        if key in keys_by_date[day]:
+            duplicates.add(day)
+        keys_by_date[day].add(key)
+    return {day for day, keys in keys_by_date.items() if keys == expected and day not in duplicates}
 
 
 def covers_sales_dates(data: Dataset, fact: str, dimension: str) -> bool:
-    sale_dates = {row[1] for row in data.rows["Sales"]}
-    dimension_count = len(data.rows.get(dimension, ()))
-    observed = Counter(row[0] for row in data.rows.get(fact, ()))
-    return (
-        dimension_count > 0
-        and sale_dates == observed.keys()
-        and all(count == dimension_count for count in observed.values())
-    )
+    sale_dates = {str(row[1]) for row in data.rows["Sales"]}
+    observed = {str(row[0]) for row in data.rows.get(fact, ())}
+    return sale_dates == observed == covered_dates(data, fact, dimension)
 
 
 def has_full_costs(data: Dataset) -> bool:
@@ -86,7 +96,8 @@ def measures(data: Dataset) -> dict[str, Measure]:
         result.update(
             {
                 "Total Cost": Measure(
-                    f"IF({_SALES_SCOPE} || ISCROSSFILTERED(Branch) || ISCROSSFILTERED(Campaign), "
+                    f"IF({_SALES_SCOPE} || ISCROSSFILTERED(Branch) || ISCROSSFILTERED(Campaign) "
+                    "|| ISFILTERED(Expense) || ISFILTERED(Marketing), "
                     "BLANK(), [Cost of Goods] + DIVIDE(SUM(Expense[Operating]) + "
                     "SUM(Marketing[Spend]), 100))"
                 ),
@@ -98,12 +109,13 @@ def measures(data: Dataset) -> dict[str, Measure]:
         )
     if covers_sales_dates(data, "Budget", "Branch"):
         result["Budget Revenue"] = Measure(
-            f"IF({_SALES_SCOPE}, BLANK(), DIVIDE(SUM(Budget[RevenueTarget]), 100))"
+            f"IF({_SALES_SCOPE} || ISFILTERED(Budget), BLANK(), "
+            "DIVIDE(SUM(Budget[RevenueTarget]), 100))"
         )
         result["Budget Variance"] = Measure(
             "IF(NOT ISBLANK([Budget Revenue]), [Total Revenue] - [Budget Revenue])"
         )
-    if data.rows.get("Marketing"):
+    if covers_sales_dates(data, "Marketing", "Campaign"):
         result.update(
             {
                 "Campaign Spend": Measure("DIVIDE(SUM(Marketing[Spend]), 100)"),
@@ -155,7 +167,8 @@ def measures(data: Dataset) -> dict[str, Measure]:
                 "VAR PriorSet = CALCULATETABLE(VALUES(Sales[CustomerID]), "
                 "FILTER(ALL('Calendar'), 'Calendar'[Date] >= PriorStart && "
                 "'Calendar'[Date] < MonthStart)) "
-                "RETURN DIVIDE(COUNTROWS(INTERSECT(CurrentSet, PriorSet)), COUNTROWS(PriorSet)))",
+                "RETURN IF(COUNTROWS(VALUES('Calendar'[Date])) = DAY(MonthEnd), "
+                "DIVIDE(COUNTROWS(INTERSECT(CurrentSet, PriorSet)), COUNTROWS(PriorSet))))",
                 "0.0%",
             )
     return result
@@ -260,9 +273,10 @@ def trends(data: Dataset) -> dict[str, object]:
     for budget_date, _, target in data.rows.get("Budget", ()):
         budget[str(budget_date)[:7]] += int(target)
     campaign: dict[int, list[int]] = defaultdict(lambda: [0, 0, 0])
-    for _, campaign_id, spend, attributed, acquired in data.rows.get("Marketing", ()):
-        for index, value in enumerate((spend, attributed, acquired)):
-            campaign[int(campaign_id)][index] += int(value)
+    if covers_sales_dates(data, "Marketing", "Campaign"):
+        for _, campaign_id, spend, attributed, acquired in data.rows["Marketing"]:
+            for index, value in enumerate((spend, attributed, acquired)):
+                campaign[int(campaign_id)][index] += int(value)
     return {
         "monthly_revenue_minor": monthly,
         "trend_minor_per_month": round(slope / denominator, 2) if denominator else None,

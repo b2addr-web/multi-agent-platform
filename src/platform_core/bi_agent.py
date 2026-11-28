@@ -18,7 +18,7 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ConfigDict, Field
 
 from .agents import agent_names
-from .bi_analysis import forecast, independent_totals, measures, net, trends
+from .bi_analysis import covered_dates, forecast, independent_totals, measures, net, trends
 from .bi_data import RELATIONSHIPS, TABLES, BIError, Dataset, csv_text, load_dataset, write_demo
 from .bi_native import MODEL, NAME, PAGE_NAMES, json_bytes, pbir, tabular
 from .business import WEEKLY_OBJECTIVE, SyntheticSource, WeeklyRow, business_registry
@@ -103,22 +103,39 @@ async def review_week(data: Dataset) -> dict[str, object]:
     """Cross-check the last complete common ISO week through the prior seven roles."""
     if not data.rows.get("Expense") or not data.rows.get("Marketing"):
         return {"status": "insufficient_finance_or_marketing"}
-    day = date.fromisoformat(max(str(row[1]) for row in data.rows["Sales"]))
-    sunday = day - timedelta(days=(day.weekday() + 1) % 7)
+    sales_days = {date.fromisoformat(str(row[1])) for row in data.rows["Sales"]}
+    common = {
+        date.fromisoformat(value)
+        for value in covered_dates(data, "Expense", "Branch")
+        & covered_dates(data, "Marketing", "Campaign")
+    } & sales_days
+    sunday = max(
+        (
+            day
+            for day in common
+            if day.weekday() == 6
+            and all(day - timedelta(days=ago) in common for ago in range(1, 7))
+        ),
+        default=None,
+    )
+    if sunday is None:
+        return {"status": "insufficient_common_week"}
     monday = sunday - timedelta(days=6)
     first, last = monday.isoformat(), sunday.isoformat()
     sales = [row for row in data.rows["Sales"] if first <= str(row[1]) <= last]
     expenses = [row for row in data.rows["Expense"] if first <= str(row[0]) <= last]
     marketing = [row for row in data.rows["Marketing"] if first <= str(row[0]) <= last]
-    if any(
-        len({row[index] for row in batch}) != 7
-        for batch, index in (
-            (sales, 1),
-            (expenses, 0),
-            (marketing, 0),
-        )
-    ):
-        return {"status": "insufficient_common_week"}
+    scoped = Dataset(
+        {
+            **data.rows,
+            "Sales": tuple(sales),
+            "Expense": tuple(expenses),
+            "Marketing": tuple(marketing),
+        }
+    )
+    expected = independent_totals(scoped).get("net_profit_minor")
+    if expected is None:
+        raise BIError("weekly_review_incomplete_costs")
     week = monday.isocalendar()
     source = WeeklyRow(
         source_id="powerbi-week",
@@ -152,21 +169,24 @@ async def review_week(data: Dataset) -> dict[str, object]:
     snapshot = await engine.advance(
         principal, engine.submit(principal, request, "bi-reconciliation")
     )
-    expected = (
-        source.revenue_halalas - source.operating_cost_halalas - source.campaign_spend_halalas
-    )
     if (
         snapshot.state != State.SUCCEEDED
         or snapshot.report is None
         or snapshot.report.output.get("profit_halalas") != expected
     ):
         raise BIError("weekly_reviewer_rejected")
-    return {
+    result: dict[str, object] = {
         "status": "reconciled",
         "week": source.week,
         "profit_minor": expected,
         "agents": [*agent_names(), BI_AGENT_ID],
     }
+    most_recent_sale = max(sales_days)
+    latest_sunday = most_recent_sale - timedelta(days=(most_recent_sale.weekday() + 1) % 7)
+    if latest_sunday != sunday:
+        latest = latest_sunday.isocalendar()
+        result["latest_candidate_week"] = f"{latest.year}-W{latest.week:02}"
+    return result
 
 
 def publish(root: Path, project_id: UUID, files: Mapping[str, bytes]) -> Path:
