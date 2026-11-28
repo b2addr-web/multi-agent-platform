@@ -29,6 +29,15 @@ uv run --no-sync multi-agent report --config examples/hub.toml --source weekly-h
 
 Launch stdio from a compatible client. Use absolute paths for the executable, configuration and output directory in client settings. To inspect supported startup arguments, run `uv run --no-sync python -m platform_core.mcp_server --help`. [Client setup](docs/MCP.md) · [Optional Ollama setup](docs/AI.md)
 
+Use `ask` to select an approved operation in Arabic or English.
+
+```sh
+uv run --no-sync multi-agent ask --config examples/hub.toml --source weekly-hub --request "Analyze financial performance."
+uv run --no-sync multi-agent ask --config examples/hub.toml --source weekly-hub --request "Review a previous report." --review-file saved-report.json
+```
+
+The router recognizes explicit sales, finance, marketing, comprehensive report, and previous report review requests. It rejects unsupported and compound requests before opening data sources. The review command accepts a saved `ask` or `weekly --config` JSON response and a JSON report export. When reviewed claims are present they are checked against source values, citations and priority. Legacy outputs receive a numbers-and-sources result. PDF and Office files exercise the separate export verification path.
+
 ## How a report is built
 
 ```mermaid

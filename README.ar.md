@@ -29,6 +29,15 @@ uv run --no-sync multi-agent report --config examples/hub.toml --source weekly-h
 
 اعرض خيارات الخادم عبر `uv run --no-sync python -m platform_core.mcp_server --help`. اضبط المسارات المطلقة للمفسّر وملف الإعداد ومجلد المخرجات لدى العميل. [إعداد MCP](docs/MCP.md#التشغيل-بالعربية) · [إعداد Ollama الاختياري](docs/AI.md#التشغيل-بالعربية)
 
+يدعم أمر `ask` طلبات واضحة بالعربية والإنجليزية للمبيعات أو المالية أو التسويق أو التقرير الشامل أو مراجعة تقرير سابق.
+
+```sh
+uv run --no-sync multi-agent ask --config examples/hub.toml --source weekly-hub --request "حلّل الوضع المالي"
+uv run --no-sync multi-agent ask --config examples/hub.toml --source weekly-hub --request "راجع التقرير السابق" --review-file saved-report.json
+```
+
+يرفض الموجّه الطلبات المركبة أو الخارجة عن النطاق قبل فتح المصادر. تقبل المراجعة ملف JSON محفوظًا من `ask` أو `weekly --config`، أو تقريرًا مُصدّرًا بصيغة JSON. إذا تضمن الملف ادعاءات منظّمة تتحقق المراجعة من الدليل والمصدر والأولوية. تقتصر مراجعة النسخ السابقة على الأرقام والمصادر عند غياب هذه الادعاءات.
+
 ## كيف يُعدّ التقرير؟
 
 ```mermaid

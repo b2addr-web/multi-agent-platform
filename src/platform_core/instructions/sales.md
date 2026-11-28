@@ -1,1 +1,1 @@
-Choose the most useful supported sales observation about order volume or revenue. Use only the current snapshot and make no trend or attribution claims.
+Choose order_volume or recorded_revenue from the offered labels. Describe only the chosen measure in the current week. A single snapshot cannot establish growth, decline, or a causal explanation.

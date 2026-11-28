@@ -7,7 +7,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from pydantic import ValidationError
+from pydantic import BaseModel, StrictInt, ValidationError
 
 from .agents import agent_names
 from .ai_config import runtime_config
@@ -20,24 +20,137 @@ from .business import (
 )
 from .contracts import TaskRequest
 from .demo import main as run_demo
-from .mcp_server import LocalTools, SourceArguments, ToolFailure
+from .intent import Intent, classify_request
+from .mcp_server import LocalTools, ReviewArguments, SourceArguments, ToolFailure
 from .providers import FakeProvider
-from .report_document import Format, Language, ReportError, load_theme
+from .report_document import KEYS, MONEY, Format, Language, ReportError, load_theme
 from .report_service import ReportCatalog
 from .workflow import Principal, State, WorkflowEngine
 
 
-def read_weekly_row(path: Path) -> WeeklyRow:
+def _read_local_json(path: Path) -> bytes:
     if not path.is_file():
         raise ValueError("Input must be a local regular file")
     with path.open("rb") as stream:
         payload = stream.read(MAX_INPUT_BYTES + 1)
     if len(payload) > MAX_INPUT_BYTES:
         raise ValueError("Input exceeds 64 KiB")
-    row = WeeklyRow.model_validate_json(payload)
+    return payload
+
+
+def read_weekly_row(path: Path) -> WeeklyRow:
+    row = WeeklyRow.model_validate_json(_read_local_json(path))
     if "lineage" in row.model_fields_set:
         raise ValueError("Only the hub assigns physical lineage")
     return row
+
+
+class SavedMetric(BaseModel):
+    key: str
+    value: StrictInt
+    unit: str
+
+
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    values = dict(pairs)
+    if len(values) != len(pairs):
+        raise ValueError("Duplicate saved report field")
+    return values
+
+
+def _review_input(source_id: str, path: Path) -> ReviewArguments:
+    payload = json.loads(_read_local_json(path), object_pairs_hook=_unique_fields)
+    if not isinstance(payload, dict):
+        raise ValueError("Invalid saved report")
+    if "report" in payload and "metrics" in payload:
+        raise ValueError("Ambiguous saved report format")
+    numbers = payload.get("report")
+    claims = payload.get("claims", [])
+    if "operating_result" in payload:
+        advice = payload.get("advice")
+        if isinstance(advice, dict) and advice.get("verified") is True:
+            reviewed_claims = advice.get("findings")
+            if (
+                not isinstance(reviewed_claims, list)
+                or payload["operating_result"] not in reviewed_claims
+            ):
+                raise ValueError("Conflicting saved finance claim")
+        else:
+            reviewed_claims = [payload["operating_result"]]
+        if "claims" in payload and claims != reviewed_claims:
+            raise ValueError("Conflicting saved claims")
+        claims = reviewed_claims
+    if numbers is None and isinstance(payload.get("metrics"), list):
+        rows = [SavedMetric.model_validate(metric) for metric in payload["metrics"]]
+        metrics = {row.key: row.value for row in rows}
+        if (
+            len(rows) != len(KEYS)
+            or set(metrics) != set(KEYS)
+            or any(row.unit != ("halalas" if row.key in MONEY else "count") for row in rows)
+        ):
+            raise ValueError("Invalid exported metrics")
+        chart = payload.get("chart")
+        values = chart.get("values") if isinstance(chart, dict) else None
+        if (
+            not isinstance(chart, dict)
+            or chart.get("keys") != list(MONEY)
+            or chart.get("unit") != "halalas"
+            or not isinstance(values, list)
+            or any(type(value) is not int for value in values)
+            or values != [metrics[key] for key in MONEY]
+        ):
+            raise ValueError("Invalid chart values")
+        numbers = {
+            "kind": "weekly_report",
+            "week": payload.get("week"),
+            "currency": payload.get("currency"),
+            **metrics,
+        }
+    return ReviewArguments.model_validate(
+        {
+            "source_id": source_id,
+            "report": numbers,
+            "sources": payload.get("sources"),
+            "claims": claims,
+        }
+    )
+
+
+async def requested_analysis(
+    path: Path, source_id: str, request: str, review_file: Path | None
+) -> int:
+    intent = classify_request(request)
+    if intent is Intent.UNSUPPORTED:
+        print("unsupported_request", file=sys.stderr)
+        return 2
+    if (intent is Intent.REVIEW) != (review_file is not None):
+        print("review_file_required_for_review_only", file=sys.stderr)
+        return 2
+    try:
+        arguments = SourceArguments(source_id=source_id)
+        review = _review_input(source_id, review_file) if review_file is not None else None
+        settings, sources, hub = await runtime_config(path)
+        tools = LocalTools(sources, settings, hub=hub)
+        if review is not None:
+            reviewed = await tools.review_report(review)
+            scope = "numbers_sources_claims" if review.claims else "numbers_sources"
+            print(json.dumps({**reviewed.model_dump(mode="json"), "scope": scope}))
+            return 0 if reviewed.verified else 1
+        workflows = {
+            Intent.SALES: tools.analyze_sales,
+            Intent.FINANCE: tools.analyze_finance,
+            Intent.MARKETING: tools.analyze_marketing,
+            Intent.REPORT: tools.generate_business_report,
+        }
+        result = await workflows[intent](arguments)
+    except ToolFailure as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    except (OSError, RuntimeError, ValueError, KeyError, RecursionError):
+        print("invalid_request_input", file=sys.stderr)
+        return 2
+    print(json.dumps(result.model_dump(mode="json", exclude_none=True)))
+    return 0
 
 
 async def weekly_report(row: WeeklyRow) -> int:
@@ -59,7 +172,6 @@ async def weekly_report(row: WeeklyRow) -> int:
                 "sources": result.report.sources,
                 "report": result.report.output,
             },
-            ensure_ascii=False,
         )
     )
     return 0
@@ -80,7 +192,7 @@ async def configured_report(path: Path, source_id: str) -> int:
     except (OSError, ValueError):
         print("Invalid model instruction configuration.", file=sys.stderr)
         return 2
-    print(report.model_dump_json(exclude_none=True))
+    print(json.dumps(report.model_dump(mode="json", exclude_none=True)))
     return 0
 
 
@@ -93,7 +205,7 @@ async def inspect_hub(path: Path) -> int:
     if hub is None:
         print("A hub configuration is required.", file=sys.stderr)
         return 2
-    print(LocalTools(sources, settings, hub=hub).quality().model_dump_json())
+    print(json.dumps(LocalTools(sources, settings, hub=hub).quality().model_dump(mode="json")))
     return 0 if hub.row is not None else 1
 
 
@@ -120,7 +232,7 @@ async def publish_report(
     except (OSError, RuntimeError, ValueError):
         print("Invalid report configuration.", file=sys.stderr)
         return 2
-    print(catalog.status(status.report_id).model_dump_json())
+    print(json.dumps(catalog.status(status.report_id).model_dump(mode="json")))
     return 0
 
 
@@ -128,6 +240,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the local multi-agent reporting workflow.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("demo", help="Run the two-tenant synthetic scenarios.")
+    ask = commands.add_parser("ask", help="Route a supported Arabic or English request.")
+    ask.add_argument("--config", type=Path, required=True)
+    ask.add_argument("--source", required=True)
+    ask.add_argument("--request", required=True)
+    ask.add_argument("--review-file", type=Path, help="Saved JSON for a previous report.")
     quality = commands.add_parser("quality", help="Inspect configured sources without raw records.")
     quality.add_argument("--config", type=Path, required=True)
     report = commands.add_parser("report", help="Generate once and export a reviewed report.")
@@ -148,6 +265,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "demo":
         asyncio.run(run_demo())
         return 0
+    if args.command == "ask":
+        return asyncio.run(
+            requested_analysis(args.config, args.source, args.request, args.review_file)
+        )
     if args.command == "quality":
         return asyncio.run(inspect_hub(args.config))
     if args.command == "report":

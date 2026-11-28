@@ -149,6 +149,7 @@ class RestProvider:
                 "model": self.model,
                 "messages": messages,
                 "stream": False,
+                "think": False,
                 "format": schema,
                 "options": {"num_predict": maximum, "temperature": 0},
             }

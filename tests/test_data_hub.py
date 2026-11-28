@@ -68,13 +68,17 @@ def test_mixed_sources_via_cli_and_correction(fixture_config: Path) -> None:
             "weekly-hub",
         ],
         capture_output=True,
+        env={**os.environ, "PYTHONIOENCODING": "cp1256"},
         timeout=25,
         check=True,
     )
+    assert process.stdout.isascii()
     payload = json.loads(process.stdout)
     assert payload["agents"] == list(agent_names())
     assert payload["report"]["orders"] == 42
     assert payload["report"]["profit_halalas"] == 430_000
+    assert payload["operating_result"]["code"] == "positive_profit"
+    assert payload["operating_result"]["message_ar"].startswith("تجاوزت الإيرادات")
     assert payload["sources"] == ["finance-file", "marketing-file", "sales-sheet"]
     assert payload["lineage"]["profit_halalas"] == {
         "sales-sheet": [1, 2],

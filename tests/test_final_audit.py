@@ -165,8 +165,17 @@ def test_all_sixteen_real_mcp_tools_and_schemas(fixture_config: Path, tmp_path: 
             for name in ["analyze_sales", "analyze_finance", "analyze_marketing"]:
                 await check(name, source)
             report = await check("generate_business_report", source)
-            review = {**source, "report": report["report"], "sources": report["sources"]}
+            review = {
+                **source,
+                "report": report["report"],
+                "sources": report["sources"],
+                "claims": [report["operating_result"]],
+            }
             assert (await check("review_report", review))["verified"] is True
+            assert isinstance(report["operating_result"], dict)
+            wrong = {**report["operating_result"], "message": "Causal claim without evidence"}
+            rejected = await check("review_report", {**review, "claims": [wrong]})
+            assert rejected["verified"] is False
             await check("run_demo", {})
             await check("list_connector_types", {})
             await check("get_source_schema", {"source_id": "sales-sheet"})

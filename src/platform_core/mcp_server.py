@@ -33,6 +33,8 @@ from .intelligence import Advice, run_intelligent_report
 from .mcp_sources import load_sources
 from .model_transport import ModelFailure
 from .providers import FakeProvider, ModelBudget, ModelReply
+from .reasoning import Finding as EvidenceClaim
+from .reasoning import canonical_claim, facts, finance_code, verify_claims
 from .report_document import Format, Language, ReportError, approved_snapshot, load_theme
 from .report_service import Receipt, ReportCatalog, ReportReview, ReportStatus
 from .workflow import (
@@ -69,6 +71,7 @@ class SourceArguments(Arguments):
 class ReviewArguments(SourceArguments):
     report: WeeklyReport
     sources: Annotated[list[SourceId], Field(max_length=16)]
+    claims: Annotated[list[EvidenceClaim], Field(max_length=4)] = Field(default_factory=list)
 
 
 class ReportArguments(Arguments):
@@ -107,6 +110,7 @@ class AnalysisOutput(BaseModel):
     week: str
     currency: Literal["SAR"]
     metrics: dict[str, int]
+    explanation: EvidenceClaim | None = None
 
 
 class ReportOutput(BaseModel):
@@ -117,6 +121,7 @@ class ReportOutput(BaseModel):
     mode: Mode = Mode.DETERMINISTIC
     advice: Advice | None = None
     lineage: dict[str, dict[str, tuple[int, ...]]] | None = None
+    operating_result: EvidenceClaim
 
 
 class ReviewOutput(BaseModel):
@@ -246,6 +251,12 @@ class LocalTools:
         assert result.report is not None
         row = self._source(args.source_id)
         metrics = {key: value for key, value in result.report.output.items() if type(value) is int}
+        explanation = None
+        if agent is AgentName.FINANCE:
+            net = facts(row)["profit_halalas"]
+            if metrics.get("profit_halalas") != net:
+                raise ToolFailure("report_evidence_mismatch")
+            explanation = canonical_claim(row, finance_code(net))
         return AnalysisOutput(
             execution_id=result.id,
             agent_id=agent,
@@ -253,6 +264,7 @@ class LocalTools:
             week=row.week,
             currency=row.currency,
             metrics=metrics,
+            explanation=explanation,
         )
 
     async def analyze_sales(self, args: SourceArguments) -> AnalysisOutput:
@@ -281,13 +293,17 @@ class LocalTools:
             except ModelFailure as exc:
                 raise ToolFailure(str(exc)) from None
         assert result.report is not None
+        weekly = WeeklyReport.model_validate(result.report.output)
         report = ReportOutput(
             execution_id=result.id,
             agents=list(dict.fromkeys(AgentName(event.agent_id) for event in result.events)),
             sources=result.report.sources,
-            report=WeeklyReport.model_validate(result.report.output),
+            report=weekly,
             mode=self.settings.mode,
             advice=advice,
+            operating_result=canonical_claim(
+                self._source(args.source_id), finance_code(weekly.profit_halalas)
+            ),
             lineage=(
                 self.hub.records if self.hub is not None and self.hub.id == args.source_id else None
             ),
@@ -300,6 +316,8 @@ class LocalTools:
         findings = Reviewer.findings(
             row, row, args.report.model_dump(), args.sources, row.citations
         )
+        if not verify_claims(row, args.claims):
+            findings.append(Finding.CLAIM)
         return ReviewOutput(verified=not findings, findings=findings)
 
     def _reports(self) -> ReportCatalog:
@@ -311,7 +329,14 @@ class LocalTools:
         catalog = self._reports()
         result, corrections = await self._generate(args)
         review = await self.review_report(
-            ReviewArguments(source_id=args.source_id, report=result.report, sources=result.sources)
+            ReviewArguments(
+                source_id=args.source_id,
+                report=result.report,
+                sources=result.sources,
+                claims=result.advice.findings
+                if result.advice and result.advice.verified
+                else [result.operating_result],
+            )
         )
         return catalog.register(
             approved_snapshot(

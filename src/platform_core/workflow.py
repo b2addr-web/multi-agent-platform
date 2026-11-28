@@ -99,6 +99,7 @@ class Finding(StrEnum):
     PERIOD = "period_or_currency_mismatch"
     METRIC = "unsupported_metric"
     PROFIT = "profit_mismatch"
+    CLAIM = "unsupported_or_conflicting_claim"
 
 
 @dataclass(frozen=True)

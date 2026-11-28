@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .business import WeeklyReport
 from .contracts import SOURCE_PATTERN, AgentName
+from .reasoning import finance_explanation
 
 
 class Language(StrEnum):
@@ -198,7 +199,7 @@ def document(report: Approved, language: Language) -> Document:
         )
         for key, label, value in zip(KEYS, labels, report.metrics, strict=True)
     )
-    orders, revenue, cost, spend, profit, conversions = [item.display for item in metrics]
+    orders, revenue, _, spend, profit, conversions = [item.display for item in metrics]
     if ar:
         issues = (
             f"أعاد المراجع التقرير للتصحيح. عدد جولات التصحيح: {report.corrections}."
@@ -207,7 +208,7 @@ def document(report: Approved, language: Language) -> Document:
         )
         notes = (
             ("المبيعات", f"سجّل المصدر {orders} طلبا بإيرادات بلغت {revenue} ريال."),
-            ("المالية", f"بلغت تكاليف التشغيل {cost} ريال، وصافي الربح {profit} ريال."),
+            ("المالية", finance_explanation(report.metrics[4], arabic=True)),
             ("التسويق", f"بلغ إنفاق الحملات {spend} ريال وسجّل المصدر {conversions} تحويلا."),
             (
                 "المشكلات وحدود البيانات",
@@ -239,7 +240,7 @@ def document(report: Approved, language: Language) -> Document:
     )
     notes = (
         ("Sales", f"The source recorded {orders} orders and {revenue} SAR in revenue."),
-        ("Finance", f"Operating costs were {cost} SAR and net profit was {profit} SAR."),
+        ("Finance", finance_explanation(report.metrics[4], arabic=False)),
         ("Marketing", f"Campaign spend was {spend} SAR with {conversions} recorded conversions."),
         ("Issues and coverage", f"{issues} Evidence covers one reporting week."),
         (

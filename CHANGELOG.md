@@ -2,6 +2,11 @@
 
 ## Draft v0.1.0 — Release candidate verification
 
+- Add bounded bilingual request routing and review of previous JSON reports.
+- Require a verified operating result with explicit profit, loss or break-even,
+  evidence-linked claims and a separate record of the model's raw choice.
+- Separate cold Excel dependency initialization from the bounded source read.
+
 - Bound render concurrency across canceled exports and reject encoded model responses before buffering.
 - Validate a clean install, Windows and Linux suites, a Docker smoke run, and a local PostgreSQL read-only role.
 - Prepare bilingual quick starts, synthetic previews, and community templates. [Draft release notes](docs/RELEASE-NOTES-v0.1.0.md)

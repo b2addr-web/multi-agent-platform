@@ -62,3 +62,21 @@ uv run --no-sync multi-agent weekly --config examples/ai-ollama.toml --source ex
 في الوضع السحابي اختر المزود والنموذج صراحةً، وضع المفتاح في متغير البيئة المخصص، وفعّل `share_aggregates` فقط إذا كان مسموحًا إرسال المؤشرات المجمعة وتعليمات الوكلاء إلى المزود. لا تُحفظ المفاتيح في TOML. يمكن تعديل تعليمات الأدوار السبعة عن طريق `instructions_dir`. تظل الحسابات والأرقام والاستشهادات تحت تحقق الكود، ويقتصر اختيار النموذج على الملاحظات المدعومة. إخفاق المزود يوقف المسار المختار. يظل MCP الحتمي صالحًا عندما يتولى تطبيق العميل المحادثة واختيار الأدوات.
 
 [OpenAI API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) · [Anthropic structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) · [Gemini generateContent](https://ai.google.dev/api/generate-content) · [Ollama chat](https://docs.ollama.com/api/chat)
+
+## Reviewed interpretation and routing
+
+The model selects from closed labels. Finance receives the already reconciled
+net result and may vote for profit, loss or break-even. The application checks
+the vote against source arithmetic and supplies the verified interpretation
+even if the model picked the wrong sign. The diagnostic raw vote remains visible.
+
+Published advice distinguishes observations, conclusions and recommendations
+and orders them by validated priority. Claims carry contributing metric values
+and authorized physical source IDs. The independent reviewer rejects a changed
+number, false sign, unsupported causal language, unscoped citation, or a
+recommendation whose conditions do not hold. Cost ordering describes accounting
+contributions. One weekly snapshot has no historical or attribution evidence.
+
+The bilingual `ask` router uses explicit local phrases. Selected scope controls
+the allowed workers. User wording stays local and is never sent to a provider
+by this entry point. [Review and evaluation record](PHASE8-REVIEW.md)

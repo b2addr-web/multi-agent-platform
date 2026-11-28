@@ -277,7 +277,7 @@ def excel_export(doc: Document, theme: Theme) -> bytes:
                 cell.alignment = Alignment(
                     horizontal="right" if doc.rtl else "left",
                     vertical="center",
-                    readingOrder=2 if doc.rtl else 1,
+                    readingOrder=2 if doc.rtl and cell.value != doc.approved.week else 1,
                     wrap_text=True,
                 )
                 cell.font = Font(name="Arial", size=11, color=theme.ink)
@@ -354,14 +354,15 @@ def ppt_export(doc: Document, theme: Theme) -> bytes:
     def paragraph(p: Any, value: str, size: int, color: str) -> None:
         p.text = value
         p.alignment = PP_ALIGN.RIGHT if doc.rtl else PP_ALIGN.LEFT
-        p._p.get_or_add_pPr().set("rtl", "1" if doc.rtl else "0")
+        rtl_text = doc.rtl and value != doc.approved.week
+        p._p.get_or_add_pPr().set("rtl", "1" if rtl_text else "0")
         for run in p.runs:
             run.font.name = "Arial"
             run.font.size = Pt(size)
             run.font.color.rgb = RGBColor(*_rgb(color))  # type: ignore[no-untyped-call]
             rpr = run._r.get_or_add_rPr()
-            rpr.set("lang", "ar-SA" if doc.rtl else "en-US")
-            if doc.rtl:
+            rpr.set("lang", "ar-SA" if rtl_text else "en-US")
+            if rtl_text:
                 script_font = OxmlElement("a:cs")
                 script_font.set("typeface", "Arial")
                 rpr.append(script_font)

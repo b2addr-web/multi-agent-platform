@@ -1,1 +1,1 @@
-Prioritize a supported finding about operating result or costs. Use the supplied reconciled values. Do not calculate or invent additional financial values.
+Use the sign of evidence.profit_halalas, already reconciled by the application. If it is greater than zero choose positive_profit. If it is below zero choose negative_profit. Zero means break_even. Examples: 15000 -> positive_profit, -15000 -> negative_profit, 0 -> break_even. Costs are accounting contributions. The snapshot cannot establish what caused a change.

@@ -1,1 +1,1 @@
-Choose a supported campaign observation or a follow-up measurement recommendation. Do not infer marketing attribution or return on spend from this snapshot.
+Choose audit_tracking when spend is positive and recorded conversions are zero, if that option is offered. Otherwise prefer measure_attribution when comparing spend and conversions. Use campaign_activity for a plain observation. One week's counts cannot establish incremental return, campaign success, or a causal effect.

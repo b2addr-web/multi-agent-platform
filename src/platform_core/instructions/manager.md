@@ -1,1 +1,1 @@
-Classify the requested goal. Select weekly_report only for an approved weekly business report. The application owns the allowed workflow and agent dispatch.
+Classify the supplied goal using its meaning in Arabic or English. Select the corresponding offered route for sales, finance, marketing, comprehensive reporting, or review. Select unsupported for questions outside these capabilities or requests that combine routes. The application authorizes and dispatches every operation separately.

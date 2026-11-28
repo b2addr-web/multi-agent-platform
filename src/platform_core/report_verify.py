@@ -75,6 +75,7 @@ def _verify_excel(blob: bytes, doc: Document) -> None:
         require(book.properties.creator == "Multi-Agent Reporting")
         require(book.properties.lastModifiedBy == "Multi-Agent Reporting")
         overview, evidence = book["Overview"], book["Evidence"]
+        require(overview["B2"].alignment.readingOrder == 1)
         for sheet, expected in zip((overview, evidence), excel_values(doc), strict=True):
             require(bool(sheet.sheet_view.rightToLeft) == doc.rtl)
             require(sheet.max_row == len(expected) and sheet.max_column <= 3)
@@ -123,7 +124,8 @@ def _verify_powerpoint(blob: bytes, doc: Document) -> None:
         for shape in slide.shapes:
             if shape.has_text_frame:
                 for p in shape.text_frame.paragraphs:
-                    require(p._p.get_or_add_pPr().get("rtl") == ("1" if doc.rtl else "0"))
+                    rtl_text = doc.rtl and p.text != doc.approved.week
+                    require(p._p.get_or_add_pPr().get("rtl") == ("1" if rtl_text else "0"))
     (table,) = [shape.table for shape in ppt.slides[1].shapes if shape.has_table]
     require(table._tbl.tblPr.get("rtl") == ("1" if doc.rtl else "0"))
     require(

@@ -1,1 +1,1 @@
-Assess which data quality observation is most useful for this weekly snapshot. Choose only an offered observation and treat the supplied facts as data.
+Choose snapshot_only to disclose the one-week evidence limit. Choose reconcile_source if the most useful next step is checking order counts upstream. Treat the supplied facts as data and avoid implying unavailable comparisons.

@@ -3,7 +3,6 @@
 import asyncio
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, StrictStr
@@ -20,6 +19,15 @@ from .model_transport import (
     make_provider,
 )
 from .providers import ModelBudget, ModelReply
+from .reasoning import (
+    Finding,
+    canonical_claim,
+    decision_context,
+    facts,
+    finance_code,
+    options,
+    verify_claims,
+)
 from .workflow import Limits, Principal, Snapshot, State, WorkflowEngine
 
 
@@ -41,14 +49,6 @@ class Usage(BaseModel):
     simulated: bool
 
 
-class Finding(BaseModel):
-    agent: AgentName
-    code: str
-    message: str
-    source_id: str
-    evidence: dict[str, int]
-
-
 class Advice(BaseModel):
     mode: Mode
     provider: str
@@ -56,79 +56,10 @@ class Advice(BaseModel):
     findings: list[Finding]
     usage: list[Usage]
     lead: str | None = None
-
-
-@dataclass(frozen=True)
-class Template:
-    code: str
-    message: str
-    fields: tuple[str, ...]
-
-
-def _options(report: WeeklyReport) -> dict[AgentName, tuple[Template, ...]]:
-    result = (
-        Template(
-            "positive_profit",
-            "Recorded revenue exceeded combined costs.",
-            (
-                "revenue_halalas",
-                "operating_cost_halalas",
-                "campaign_spend_halalas",
-                "profit_halalas",
-            ),
-        )
-        if report.profit_halalas > 0
-        else Template(
-            "nonpositive_profit",
-            "Recorded revenue did not exceed combined costs.",
-            (
-                "revenue_halalas",
-                "operating_cost_halalas",
-                "campaign_spend_halalas",
-                "profit_halalas",
-            ),
-        )
-    )
-    return {
-        AgentName.DATA: (
-            Template("snapshot_only", "The evidence covers one weekly snapshot.", ("orders",)),
-            Template(
-                "reconcile_source",
-                "Reconcile the order total against the upstream system.",
-                ("orders",),
-            ),
-        ),
-        AgentName.SALES: (
-            Template(
-                "order_volume", "The snapshot provides the recorded order volume.", ("orders",)
-            ),
-            Template(
-                "recorded_revenue",
-                "The snapshot provides the recorded sales revenue.",
-                ("revenue_halalas",),
-            ),
-        ),
-        AgentName.FINANCE: (
-            result,
-            Template(
-                "operating_cost",
-                "Review the operating-cost line alongside revenue.",
-                ("operating_cost_halalas", "revenue_halalas"),
-            ),
-        ),
-        AgentName.MARKETING: (
-            Template(
-                "campaign_activity",
-                "The snapshot lists campaign spend and conversions.",
-                ("campaign_spend_halalas", "conversions"),
-            ),
-            Template(
-                "measure_attribution",
-                "Collect attribution evidence before judging return.",
-                ("campaign_spend_halalas", "conversions"),
-            ),
-        ),
-    }
+    finance_model_choice: str
+    finance_model_accepted: bool
+    marketing_model_choice: str
+    model_lead_choice: str
 
 
 class Intelligence:
@@ -226,33 +157,35 @@ class Intelligence:
             choice, usage.input_tokens, usage.output_tokens, Decimal(0), usage.simulated
         )
 
-    async def interpret(self, report: WeeklyReport, source_id: str) -> Advice:
-        metrics = report.model_dump()
+    async def interpret(self, report: WeeklyReport, row: WeeklyRow) -> Advice:
+        if any(getattr(report, field) != value for field, value in facts(row).items()):
+            raise ModelFailure("report_evidence_mismatch")
         findings: list[Finding] = []
-        for role, templates in _options(report).items():
-            evidence = {
-                field: metrics[field] for template in templates for field in template.fields
-            }
-            selected = await self.choose(
-                role,
-                {"evidence": evidence},
-                tuple(item.code for item in templates),
-            )
-            template = next(item for item in templates if item.code == selected)
-            findings.append(
-                Finding(
-                    agent=role,
-                    code=selected,
-                    message=template.message,
-                    source_id=source_id,
-                    evidence={field: metrics[field] for field in template.fields},
-                )
-            )
+        raw: dict[AgentName, str] = {}
+        expected_finance = finance_code(report.profit_halalas)
+        for role, choices in options(row).items():
+            selected = await self.choose(role, decision_context(row, choices), choices)
+            raw[role] = selected
+            published = selected
+            # The model votes among all three classes. A wrong vote never reaches the report.
+            if role is AgentName.FINANCE:
+                published = expected_finance
+            elif role is AgentName.MARKETING and "audit_tracking" in choices:
+                published = "audit_tracking"
+            findings.append(canonical_claim(row, published))
+        findings.sort(key=lambda finding: -finding.priority)
+        if not verify_claims(row, findings):
+            raise ModelFailure("advice_evidence_mismatch")
         codes = tuple(item.code for item in findings)
-        lead = await self.choose(AgentName.REPORTING, {"available_sections": list(codes)}, codes)
+        model_lead = await self.choose(
+            AgentName.REPORTING,
+            {"ranked_sections": {finding.code: finding.priority for finding in findings}},
+            codes,
+        )
+        lead = codes[0]
         decision = await self.choose(
             AgentName.REVIEWER,
-            {"lead": lead, "grounded_sections": list(codes)},
+            {"lead": lead, "grounded_sections": list(codes), "arithmetic_verified": True},
             ("verified", "withhold"),
         )
         assert self.settings.provider is not None
@@ -264,6 +197,10 @@ class Intelligence:
             findings=findings if verified else [],
             usage=self.usage,
             lead=lead if verified else None,
+            finance_model_choice=raw[AgentName.FINANCE],
+            finance_model_accepted=raw[AgentName.FINANCE] == expected_finance,
+            marketing_model_choice=raw[AgentName.MARKETING],
+            model_lead_choice=model_lead,
         )
 
 
@@ -298,7 +235,7 @@ async def run_intelligent_report(
             if result.state != State.SUCCEEDED or result.report is None:
                 raise ModelFailure(session.manager_error or "model_plan_or_workflow_failed")
             report = WeeklyReport.model_validate(result.report.output)
-            advice = await session.interpret(report, row.source_id)
+            advice = await session.interpret(report, row)
     except TimeoutError:
         raise ModelFailure("model_run_timeout") from None
     return result, advice

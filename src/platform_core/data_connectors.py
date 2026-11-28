@@ -9,6 +9,7 @@ import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import closing
 from dataclasses import dataclass
+from importlib import import_module
 from io import BytesIO, StringIO
 from ipaddress import IPv6Address, ip_address
 from pathlib import Path
@@ -38,6 +39,15 @@ class Context:
 
 
 Connector = Callable[[Context, SourceSpec], Awaitable[Tabular]]
+EXCEL_STARTUP_SECONDS = 10.0
+
+
+def _prepare_excel() -> None:
+    try:
+        import_module("openpyxl")
+        import_module("defusedxml.ElementTree")
+    except ImportError:
+        raise HubError("install_excel_extra") from None
 
 
 def _file(ctx: Context, spec: SourceSpec, *suffixes: str) -> bytes:
@@ -173,7 +183,14 @@ def _xlsx(data: bytes, sheet: str | None) -> Tabular:
 
 
 async def excel_source(ctx: Context, spec: SourceSpec) -> Tabular:
-    return await asyncio.to_thread(lambda: _xlsx(_file(ctx, spec, ".xlsx"), spec.sheet))
+    try:
+        # Cold dependency initialization has a separate cap. It never reads the source.
+        async with asyncio.timeout(EXCEL_STARTUP_SECONDS):
+            await asyncio.to_thread(_prepare_excel)
+    except TimeoutError:
+        raise HubError("excel_startup_timeout") from None
+    async with asyncio.timeout(ctx.timeout):
+        return await asyncio.to_thread(lambda: _xlsx(_file(ctx, spec, ".xlsx"), spec.sheet))
 
 
 def _identifier(value: str | None) -> str:
@@ -469,6 +486,8 @@ class ConnectorRegistry:
         connector = self.connectors.get(spec.kind)
         if connector is None:
             raise HubError("unknown_connector")
+        if connector is excel_source:
+            return await excel_source(ctx, spec)
         async with asyncio.timeout(ctx.timeout):
             return await connector(ctx, spec)
 

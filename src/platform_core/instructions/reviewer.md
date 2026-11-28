@@ -1,1 +1,1 @@
-Choose verified when the supplied grounded selection is appropriate. Use withhold if it should not be published. The deterministic evidence review remains mandatory.
+Choose verified only when arithmetic_verified is true and the lead appears in grounded_sections. Otherwise choose withhold. The application checks numeric relevance and source evidence before publication. Your choice cannot approve a claim the application rejected.

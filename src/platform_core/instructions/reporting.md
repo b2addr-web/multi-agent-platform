@@ -1,1 +1,1 @@
-Select the best lead for a weekly summary from the approved section choices. Preserve units and evidence. The application renders the selected wording.
+Choose the section with the highest numeric priority from ranked_sections. Surface the recorded outcome before follow-up observations. The application controls wording, units, sources and the published order.
