@@ -1,6 +1,5 @@
 """Reopen generated documents and compare visible values and native chart data."""
 
-import json
 import math
 import re
 from collections import Counter
@@ -9,6 +8,7 @@ from io import BytesIO
 from xml.etree.ElementTree import fromstring
 from zipfile import ZipFile
 
+from .json_input import load_json
 from .report_document import Document, Format, ReportError, money
 from .report_render import (
     CHART_HEIGHT,
@@ -251,7 +251,7 @@ def verify(blob: bytes, fmt: Format, doc: Document) -> None:
     require(0 < len(blob) <= MAX_DOCUMENT_BYTES)
     try:
         if fmt is Format.JSON:
-            require(json.loads(blob) == json_payload(doc))
+            require(load_json(blob) == json_payload(doc))
         elif fmt is Format.MARKDOWN:
             require(blob.decode() == markdown(doc))
         elif fmt is Format.EXCEL:

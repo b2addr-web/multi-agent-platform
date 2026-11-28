@@ -1,5 +1,11 @@
 # Changelog | سجل التغييرات
 
+## Unreleased — Local Power BI
+
+- Add an opt-in Power BI agent, local CLI and seven MCP operations for validated CSV star schemas.
+- Generate bilingual native PBIP projects with PBIR reports, TMDL models, Power Query and DAX queries.
+- Reconcile financial values independently and block duplicate JSON keys before input dispatch.
+
 ## Draft v0.1.0 — Release candidate verification
 
 - Add bounded bilingual request routing and review of previous JSON reports.

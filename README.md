@@ -4,6 +4,8 @@
 
 Turn separate sales, finance and marketing snapshots into one reviewed weekly business report. Seven agents run locally through a CLI or a compatible MCP client. Default operation requires neither an account nor an API key.
 
+The optional eighth agent builds portable local Power BI projects, reconciles analytics and exposes seven additional MCP tools. [Power BI guide](docs/POWERBI.md)
+
 ## Quick start
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run these commands from the project directory. The first command supplies Python 3.12 if your environment lacks a discoverable interpreter. The project declares Python 3.11–3.13.

@@ -10,6 +10,7 @@ from enum import StrEnum
 from typing import Protocol
 from urllib.parse import urlsplit
 
+from .json_input import load_json
 from .providers import ModelReply
 
 
@@ -168,7 +169,9 @@ class RestProvider:
 
     def _response(self, body: bytes) -> ModelReply:
         try:
-            value = json.loads(body)
+            value = load_json(body)
+            if not isinstance(value, dict):
+                raise ValueError
             if self.provider == ProviderName.ANTHROPIC:
                 if value["stop_reason"] != "end_turn":
                     raise ValueError

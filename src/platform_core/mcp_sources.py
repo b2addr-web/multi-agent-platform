@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .business import MAX_INPUT_BYTES, WeeklyRow
 from .contracts import SOURCE_PATTERN
+from .json_input import load_json
 
 MAX_SOURCES = 16
 _COMPONENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_. -]{0,99}")
@@ -121,8 +122,8 @@ def load_sources(root: Path | None, entries: Sequence[str]) -> dict[str, WeeklyR
         source_id, separator, relative = entry.partition("=")
         if not separator or not re.fullmatch(SOURCE_PATTERN, source_id) or source_id in sources:
             raise ValueError("Invalid or duplicate source identifier")
-        row = WeeklyRow.model_validate_json(
-            read_local_source(root, relative, (".json",), MAX_INPUT_BYTES)
+        row = WeeklyRow.model_validate(
+            load_json(read_local_source(root, relative, (".json",), MAX_INPUT_BYTES))
         )
         if "lineage" in row.model_fields_set or row.source_id != source_id:
             raise ValueError("Source identifier or week does not match the supported schema")

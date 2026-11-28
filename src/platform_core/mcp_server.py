@@ -17,6 +17,17 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 from . import __version__
 from .agents import AGENT_DEFINITIONS
 from .ai_config import AISettings, Mode, runtime_config
+from .bi_agent import (
+    BI_AGENT_ID,
+    BIArguments,
+    BIHorizon,
+    BIMeasures,
+    BIOutput,
+    BIProject,
+    BIReceiptRef,
+    PowerBIAgent,
+)
+from .bi_data import BIError, load_dataset
 from .business import (
     WEEKLY_OBJECTIVE,
     Reviewer,
@@ -30,6 +41,7 @@ from .data_connectors import default_registry
 from .data_schema import HubSnapshot, Quality
 from .demo import demo_results
 from .intelligence import Advice, run_intelligent_report
+from .json_input import load_json
 from .mcp_sources import load_sources
 from .model_transport import ModelFailure
 from .providers import FakeProvider, ModelBudget, ModelReply
@@ -53,6 +65,7 @@ TOOL_TIMEOUT_SECONDS = 5.0
 MAX_STDIN_CHARS = 65536
 MAX_CONCURRENT_CALLS = 4
 Analysis = Literal[AgentName.SALES, AgentName.FINANCE, AgentName.MARKETING]
+CatalogAgent = AgentName | Literal["power_bi"]
 _LOG = logging.getLogger(__name__)
 
 
@@ -61,7 +74,7 @@ class Arguments(BaseModel):
 
 
 class AgentArguments(Arguments):
-    agent_id: AgentName
+    agent_id: CatalogAgent
 
 
 class SourceArguments(Arguments):
@@ -84,7 +97,7 @@ class ExportArguments(ReportArguments):
 
 
 class AgentInfo(BaseModel):
-    agent_id: AgentName
+    agent_id: CatalogAgent
     responsibility: str
     capabilities: tuple[str, ...]
 
@@ -180,11 +193,13 @@ class LocalTools:
         *,
         hub: HubSnapshot | None = None,
         reports: ReportCatalog | None = None,
+        power_bi: PowerBIAgent | None = None,
     ) -> None:
         self.sources = dict(sources)
         self.settings = settings or AISettings()
         self.hub = hub
         self.reports = reports
+        self.power_bi = power_bi
         self.agents = {
             item.name: AgentInfo(
                 agent_id=item.name,
@@ -203,10 +218,30 @@ class LocalTools:
         return row
 
     async def list_agents(self, args: Arguments) -> AgentsOutput:
-        return AgentsOutput(agents=list(self.agents.values()))
+        agents = list(self.agents.values())
+        if self.power_bi is not None:
+            agents.append(self._power_bi_info())
+        return AgentsOutput(agents=agents)
 
     async def get_agent_info(self, args: AgentArguments) -> AgentInfo:
-        return self.agents[args.agent_id]
+        if args.agent_id == BI_AGENT_ID:
+            if self.power_bi is None:
+                raise ToolFailure("agent_not_enabled")
+            return self._power_bi_info()
+        return self.agents[AgentName(args.agent_id)]
+
+    @staticmethod
+    def _power_bi_info() -> AgentInfo:
+        return AgentInfo(
+            agent_id=BI_AGENT_ID,
+            responsibility="build and review local Power BI semantic models and reports",
+            capabilities=(
+                "inspect_configured_star_schema",
+                "validate_fixed_dax_catalog",
+                "compute_statistics",
+                "write_reviewed_project_to_configured_directory",
+            ),
+        )
 
     async def list_data_sources(self, args: Arguments) -> SourcesOutput:
         return SourcesOutput(
@@ -384,14 +419,14 @@ class LocalTools:
         return self.quality()
 
 
-InputT = TypeVar("InputT", bound=Arguments)
+InputT = TypeVar("InputT", bound=BaseModel)
 
 
 @dataclass(frozen=True)
 class Tool:
     name: str
     description: str
-    input_model: type[Arguments]
+    input_model: type[BaseModel]
     output_model: type[BaseModel]
     invoke: Callable[[Mapping[str, object]], Awaitable[BaseModel]]
 
@@ -424,10 +459,15 @@ async def serve(tools: LocalTools, *, timeout_seconds: float = TOOL_TIMEOUT_SECO
                 if len(frame) > MAX_STDIN_CHARS:
                     _LOG.warning("mcp_frame_limit")
                     return
+                try:
+                    load_json(frame)
+                except ValueError:
+                    _LOG.warning("mcp_invalid_json_frame")
+                    continue
                 yield frame
 
     definitions = (
-        _tool(tools.list_agents, "List seven workflow agents.", Arguments, AgentsOutput),
+        _tool(tools.list_agents, "List enabled local agents.", Arguments, AgentsOutput),
         _tool(
             tools.get_agent_info,
             "Show a registered agent's role and effective capabilities.",
@@ -532,6 +572,52 @@ async def serve(tools: LocalTools, *, timeout_seconds: float = TOOL_TIMEOUT_SECO
             ),
         )
         registered.update((item.name, item) for item in report_tools)
+    bi_tools: set[str] = set()
+    if tools.power_bi is not None:
+        bi = tools.power_bi
+        configured = (
+            _tool(
+                bi.inspect_data_model, "Inspect the configured star schema.", BIArguments, BIOutput
+            ),
+            _tool(
+                bi.generate_powerbi_project,
+                "Generate a reviewed local PBIP project.",
+                BIProject,
+                BIOutput,
+            ),
+            _tool(
+                bi.generate_dax_measures,
+                "Return data-supported DAX measures.",
+                BIArguments,
+                BIOutput,
+            ),
+            _tool(
+                bi.validate_dax_measures,
+                "Verify DAX against the closed generated catalog.",
+                BIMeasures,
+                BIOutput,
+            ),
+            _tool(
+                bi.analyze_business_trends,
+                "Compute trends and segmented business statistics.",
+                BIArguments,
+                BIOutput,
+            ),
+            _tool(
+                bi.forecast_business_performance,
+                "Backtest and forecast monthly revenue.",
+                BIHorizon,
+                BIOutput,
+            ),
+            _tool(
+                bi.review_powerbi_project,
+                "Recheck a project from this session.",
+                BIReceiptRef,
+                BIOutput,
+            ),
+        )
+        registered.update((item.name, item) for item in configured)
+        bi_tools.update(item.name for item in configured)
     catalog = [
         types.Tool(
             name=item.name,
@@ -571,11 +657,11 @@ async def serve(tools: LocalTools, *, timeout_seconds: float = TOOL_TIMEOUT_SECO
             return failure("server_busy")
         active += 1
         try:
-            async with asyncio.timeout(timeout_seconds):
+            async with asyncio.timeout(25 if item.name in bi_tools else timeout_seconds):
                 result = await item.invoke(params.arguments or {})
         except ValidationError:
             return failure("invalid_arguments")
-        except (ToolFailure, ReportError) as exc:
+        except (ToolFailure, ReportError, BIError) as exc:
             return failure(str(exc))
         except TimeoutError:
             return failure("tool_timeout")
@@ -612,9 +698,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--report-output", type=Path, help="Enable report tools in this directory.")
     parser.add_argument("--report-theme", type=Path, help="Operator-selected report theme TOML.")
+    parser.add_argument(
+        "--powerbi-data", type=Path, help="Enable BI using an operator-owned CSV directory."
+    )
+    parser.add_argument(
+        "--powerbi-output", type=Path, help="Existing private output directory for PBIP projects."
+    )
     args = parser.parse_args(argv)
     if args.report_theme is not None and args.report_output is None:
         parser.error("--report-theme requires --report-output")
+    if (args.powerbi_data is None) != (args.powerbi_output is None):
+        parser.error("--powerbi-data and --powerbi-output must be configured together")
     try:
         import mcp  # noqa: F401
     except ImportError:
@@ -650,8 +744,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         except (ReportError, OSError):
             print("Invalid MCP report output directory or theme.", file=sys.stderr)
             return 2
+        try:
+            bi = (
+                PowerBIAgent(
+                    await asyncio.to_thread(load_dataset, args.powerbi_data), args.powerbi_output
+                )
+                if args.powerbi_data is not None
+                else None
+            )
+        except (OSError, ValueError):
+            print("Invalid Power BI source or output configuration.", file=sys.stderr)
+            return 2
         await serve(
-            LocalTools(sources, settings, hub=hub, reports=reports), timeout_seconds=timeout
+            LocalTools(sources, settings, hub=hub, reports=reports, power_bi=bi),
+            timeout_seconds=timeout,
         )
         return 0
 

@@ -21,6 +21,7 @@ from .business import (
 from .contracts import TaskRequest
 from .demo import main as run_demo
 from .intent import Intent, classify_request
+from .json_input import load_json
 from .mcp_server import LocalTools, ReviewArguments, SourceArguments, ToolFailure
 from .providers import FakeProvider
 from .report_document import KEYS, MONEY, Format, Language, ReportError, load_theme
@@ -39,7 +40,7 @@ def _read_local_json(path: Path) -> bytes:
 
 
 def read_weekly_row(path: Path) -> WeeklyRow:
-    row = WeeklyRow.model_validate_json(_read_local_json(path))
+    row = WeeklyRow.model_validate(load_json(_read_local_json(path)))
     if "lineage" in row.model_fields_set:
         raise ValueError("Only the hub assigns physical lineage")
     return row
@@ -51,15 +52,8 @@ class SavedMetric(BaseModel):
     unit: str
 
 
-def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    values = dict(pairs)
-    if len(values) != len(pairs):
-        raise ValueError("Duplicate saved report field")
-    return values
-
-
 def _review_input(source_id: str, path: Path) -> ReviewArguments:
-    payload = json.loads(_read_local_json(path), object_pairs_hook=_unique_fields)
+    payload = load_json(_read_local_json(path))
     if not isinstance(payload, dict):
         raise ValueError("Invalid saved report")
     if "report" in payload and "metrics" in payload:
@@ -237,6 +231,11 @@ async def publish_report(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    tokens = list(sys.argv[1:] if argv is None else argv)
+    if tokens[:1] == ["bi"]:
+        from .bi_agent import main as powerbi_main
+
+        return powerbi_main(tokens[1:])
     parser = argparse.ArgumentParser(description="Run the local multi-agent reporting workflow.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("demo", help="Run the two-tenant synthetic scenarios.")
@@ -261,7 +260,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     selection.add_argument("--input", type=Path)
     selection.add_argument("--config", type=Path)
     weekly.add_argument("--source", help="Authorized source ID from the TOML configuration.")
-    args = parser.parse_args(argv)
+    commands.add_parser("bi", help="Build and review local Power BI projects.")
+    args = parser.parse_args(tokens)
     if args.command == "demo":
         asyncio.run(run_demo())
         return 0
