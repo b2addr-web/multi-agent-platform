@@ -8,7 +8,7 @@ The first proposed release brings local, reviewed business reporting to the term
 - The default workflow runs without model credentials. Ollama can select interpretations within a predefined set of evidence-backed choices.
 - The optional Power BI agent adds seven tools to the base, hub and reporting catalog, for 23 tools with all options enabled.
 - Power BI checks daily sales counts from an independent control, verifies branch and campaign coverage, and identifies the requested and alternate weeks explicitly. Missing budget data blocks budget comparisons.
-- Power BI keeps calendar slicers separate from monthly charts and bounds background rendering after cancellation.
+- Power BI keeps calendar slicers separate from monthly charts, separates metrics that have different units, and bounds background rendering after cancellation.
 
 Start with the [quick start](../README.md#quick-start) and read the [verification record](RELEASE-QA.md) for the exact compatibility scope.
 

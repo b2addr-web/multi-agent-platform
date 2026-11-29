@@ -398,7 +398,7 @@ def pbir(data: Dataset, catalog: Mapping[str, Measure], arabic: bool) -> dict[st
     )
     chart(
         pages[1],
-        "barChart",
+        "clusteredBarChart",
         "Product",
         "Product",
         ("Total Revenue", "Gross Profit"),
@@ -424,10 +424,10 @@ def pbir(data: Dataset, catalog: Mapping[str, Measure], arabic: bool) -> dict[st
         )
     chart(
         pages[4],
-        "columnChart",
+        "clusteredColumnChart",
         "Customer",
         "Segment",
-        ("Active Customers", "Average Order Value"),
+        ("Active Customers",),
         (24, 288, 1232, 400),
     )
     chart(

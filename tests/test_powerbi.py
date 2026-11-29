@@ -393,6 +393,18 @@ def test_native_generation_and_tamper_rejection(input_root: Path, tmp_path: Path
         )
         == 6
     )
+    charts = {
+        visual["query"]["queryState"]["Category"]["projections"][0]["queryRef"]: visual
+        for name, blob in files.items()
+        if name.endswith("/visual.json")
+        for visual in [json.loads(blob)["visual"]]
+        if visual["visualType"].endswith("Chart")
+    }
+    assert charts["Product.Product"]["visualType"] == "clusteredBarChart"
+    assert [
+        item["queryRef"]
+        for item in charts["Customer.Segment"]["query"]["queryState"]["Y"]["projections"]
+    ] == ["Sales.Active Customers"]
     assert any(
         "الأداء المالي" in blob.decode()
         for name, blob in files.items()
