@@ -25,6 +25,14 @@ The server caps concurrent tool execution at four calls and uses a five-second d
 
 The report server admits one renderer at a time. A canceled request keeps that slot until the render thread exits and cannot publish its output. Concurrent exports can return `report_export_busy`. Model transports require identity-encoded responses and cap raw bytes before parsing.
 
+Power BI uses the startup operator's approved input and output roots. CSV values
+are validated and embedded as data. DAX and Power Query are generated from fixed
+templates, and the service has no tool for executing supplied expressions.
+Generated projects contain the source snapshot and must be treated accordingly.
+A canceled Power BI request retains its compute slot until the background work
+finishes and cannot publish from that task. A second compute request receives
+`powerbi_worker_busy`.
+
 The stdio server limits each input frame to 65,536 Unicode characters, including its line terminator. Over-limit input closes the read side of the session with a fixed diagnostic. The local host remains trusted to launch the process and manage the datasets and output directory.
 
 ## Reporting vulnerabilities | الإبلاغ عن الثغرات

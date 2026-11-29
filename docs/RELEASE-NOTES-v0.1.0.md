@@ -6,10 +6,12 @@ The first proposed release brings local, reviewed business reporting to the term
 - The read-only data hub combines Excel, CSV and JSON in the included synthetic example and offers SQLite, PostgreSQL, REST and MCP adapters.
 - A single approved snapshot can generate Arabic and English PDF, Excel, PowerPoint, Markdown and JSON. Each export is verified locally and gets a receipt.
 - The default workflow runs without model credentials. Ollama can select interpretations within a predefined set of evidence-backed choices.
-- The stdio server exposes 16 tools with the data hub and report directory enabled.
+- The optional Power BI agent adds seven tools to the base, hub and reporting catalog, for 23 tools with all options enabled.
+- Power BI checks daily sales counts from an independent control, verifies branch and campaign coverage, and identifies the requested and alternate weeks explicitly. Missing budget data blocks budget comparisons.
+- Power BI keeps calendar slicers separate from monthly charts and bounds background rendering after cancellation.
 
 Start with the [quick start](../README.md#quick-start) and read the [verification record](RELEASE-QA.md) for the exact compatibility scope.
 
-The workflow covers one ISO week in SAR. Set up separate trusted processes for clients that should see different datasets. Native Office Arabic rendering, macOS and GitHub-hosted CI track separate verification statuses.
+The workflow covers one ISO week in SAR. Set up separate trusted processes for clients that should see different datasets. Desktop and client compatibility follow the evidence accompanying the release candidate. Unverified drill-through and client interactions are outside the supported scope.
 
 Release approval includes project licensing and confirmation of the published Git metadata. The proposed project license is Apache-2.0. The bundled font includes its own upstream license. [Dependency and distribution review](LICENSING.md)

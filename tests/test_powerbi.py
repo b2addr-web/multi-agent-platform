@@ -3,6 +3,7 @@ import json
 import sys
 from datetime import date
 from pathlib import Path
+from threading import Event
 from uuid import UUID
 
 import pytest
@@ -11,6 +12,7 @@ from mcp.client.stdio import StdioServerParameters
 from test_data_hub import fixture_config  # noqa: F401
 
 from platform_core.bi_agent import (
+    BIArguments,
     BIProject,
     BIReceiptRef,
     PowerBIAgent,
@@ -21,6 +23,7 @@ from platform_core.bi_agent import (
 from platform_core.bi_analysis import forecast, independent_totals, measures, trends
 from platform_core.bi_data import (
     INPUTS,
+    SALES_CONTROL,
     BIError,
     Dataset,
     Row,
@@ -58,6 +61,7 @@ def input_root(tmp_path: Path) -> Path:
             "Date,CampaignID,Spend,AttributedRevenue,Acquired\n"
             "2025-01-01,1,100,300,2\n2025-01-02,1,200,400,0\n"
         ),
+        "SalesControl": "Date,ExpectedOrders\n2025-01-01,1\n2025-01-02,1\n",
     }
     for name, payload in inputs.items():
         (root / f"{name}.csv").write_text(payload, encoding="utf-8")
@@ -122,7 +126,8 @@ def test_forecast_known_seasonal_process() -> None:
         (i, day.isoformat(), 1, 1, 1, 1, day.month * 100 if day.day == 1 else 0, 0, 0, 0)
         for i, day in enumerate(calendar, 1)
     )
-    result = forecast(Dataset({"Sales": sales}), 12)
+    control = {day.isoformat(): 1 for day in calendar}
+    result = forecast(Dataset({"Sales": sales}, control), 12)
     assert result["status"] == "available"
     assert result["backtest_mae_minor"] == 0
     assert result["points"][-1] == {
@@ -131,7 +136,7 @@ def test_forecast_known_seasonal_process() -> None:
         "lower_minor": 1200,
         "upper_minor": 1200,
     }
-    broken = Dataset({"Sales": sales[1:]})
+    broken = Dataset({"Sales": sales[1:]}, control)
     assert forecast(broken)["status"] == "insufficient_contiguous_history"
     with pytest.raises(BIError, match="forecast_horizon_limit"):
         forecast(broken, 13)
@@ -166,6 +171,16 @@ def test_reported_expense_deletion_never_reconciles_incomplete_week(tmp_path: Pa
     revised = asyncio.run(review_week(incomplete))
     assert revised["week"] == "2025-W51"
     assert revised["latest_candidate_week"] == "2025-W52"
+    assert revised["alternative_week"] == "2025-W51"
+    assert revised["period_issues"] == [
+        {
+            "source": "Expense",
+            "date": "2025-12-28",
+            "reason": "missing_keys",
+            "missing_ids": [1],
+            "missing_count": 1,
+        }
+    ]
     assert revised["profit_minor"] != 5_157_064
     assert "Net Profit" not in measures(incomplete)
     assert "net_profit_minor" not in independent_totals(incomplete)
@@ -182,6 +197,9 @@ def full_week(input_root: Path) -> Path:
             csv_text(INPUTS[table], iter((*model.rows[table], row))).encode()
         )
     span = [day.isoformat() for day in days(date(2025, 12, 22), date(2025, 12, 28))]
+    (input_root / "SalesControl.csv").write_bytes(
+        csv_text(SALES_CONTROL, ((day, 1) for day in span)).encode()
+    )
     raw: dict[str, list[Row]] = {
         "Sales": [(i, day, 1, 1, 1, 1, 1000, 0, 0, 200) for i, day in enumerate(span, 1)],
         "Expense": [(day, key, 100) for day in span for key in (1, 2)],
@@ -221,9 +239,95 @@ def test_financial_completeness_by_entity_and_day(full_week: Path, table: str) -
     for name in ("Total Cost", "Net Profit", "Profit Margin"):
         assert (name in catalog) == (table == "Budget")
     if table == "Budget":
-        assert review == intact
+        assert review["profit_minor"] == intact["profit_minor"]
+        assert review["budget_issues"]
     else:
-        assert review == {"status": "insufficient_common_week"}
+        assert review["status"] == "insufficient_common_week" and "profit_minor" not in review
+        assert review["period_issues"]
+
+
+def test_missing_order_is_distinct_from_confirmed_zero_and_unknown(full_week: Path) -> None:
+    sales = full_week / "Sales.csv"
+    records = sales.read_bytes().splitlines(keepends=True)
+    sales.write_bytes(b"".join(records[:-1]))
+    incomplete = load_dataset(full_week)
+    rejected = asyncio.run(review_week(incomplete))
+    assert rejected["period_issues"] == [
+        {
+            "source": "Sales",
+            "date": "2025-12-28",
+            "reason": "order_count_mismatch",
+            "expected_orders": 1,
+            "observed_orders": 0,
+        }
+    ]
+    assert "profit_minor" not in rejected and not independent_totals(incomplete)
+    assert list(measures(incomplete)) == ["Validated Rows"]
+    control = full_week / "SalesControl.csv"
+    control.write_bytes(control.read_bytes().replace(b"2025-12-28,1", b"2025-12-28,0"))
+    confirmed = load_dataset(full_week)
+    assert asyncio.run(review_week(confirmed))["profit_minor"] == 2700
+    assert independent_totals(confirmed)["orders"] == 6
+    assert "SelectedDays > 0" in measures(confirmed)["Sales Orders"].dax
+    control.unlink()
+    unknown = load_dataset(full_week)
+    review = asyncio.run(review_week(unknown))
+    assert review["status"] == "insufficient_common_week" and "profit_minor" not in review
+    assert isinstance(review["period_issues"], list)
+    assert all(issue["reason"] == "unknown_expectation" for issue in review["period_issues"])
+
+
+def test_missing_order_among_other_same_day_orders_still_blocks_week(full_week: Path) -> None:
+    file = full_week / "SalesControl.csv"
+    file.write_bytes(file.read_bytes().replace(b"2025-12-28,1", b"2025-12-28,2"))
+    model = load_dataset(full_week)
+    report = asyncio.run(review_week(model))
+    assert report["status"] == "insufficient_common_week"
+    assert report["period_issues"] == [
+        {
+            "source": "Sales",
+            "date": "2025-12-28",
+            "reason": "order_count_mismatch",
+            "expected_orders": 2,
+            "observed_orders": 1,
+        }
+    ]
+
+
+def test_cancelled_bi_render_cannot_requeue_or_publish(
+    input_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent = PowerBIAgent(load_dataset(input_root), tmp_path)
+    entered, release = Event(), Event()
+    original = PowerBIAgent._prepare
+
+    def delayed(
+        self: PowerBIAgent, language: Language, reconciliation: dict[str, object]
+    ) -> dict[str, bytes]:
+        entered.set()
+        assert release.wait(5)
+        return original(self, language, reconciliation)
+
+    monkeypatch.setattr(PowerBIAgent, "_prepare", delayed)
+
+    async def scenario() -> None:
+        task = asyncio.create_task(agent.generate_powerbi_project(BIProject()))
+        try:
+            assert await asyncio.to_thread(entered.wait, 3)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            with pytest.raises(BIError, match="powerbi_worker_busy"):
+                await agent.generate_dax_measures(BIArguments())
+        finally:
+            release.set()
+        async with asyncio.timeout(5):
+            while agent._worker_busy:
+                await asyncio.sleep(0.01)
+        assert not tuple(path for path in tmp_path.iterdir() if path.name != "input")
+        assert (await agent.generate_dax_measures(BIArguments())).result["measures"]
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.parametrize(
@@ -276,6 +380,19 @@ def test_native_generation_and_tamper_rejection(input_root: Path, tmp_path: Path
     files = project_files(model, Language.AR)
     verify_payloads(files, model)
     assert len([name for name in files if name.endswith("/page.json")]) == len(PAGE_NAMES)
+    slicers = [
+        json.loads(blob)["visual"]
+        for name, blob in files.items()
+        if name.endswith("/visual.json") and json.loads(blob)["visual"]["visualType"] == "slicer"
+    ]
+    assert (
+        sum(
+            visual["query"]["queryState"]["Values"]["projections"][0]["queryRef"]
+            == "Calendar.YearMonth"
+            for visual in slicers
+        )
+        == 6
+    )
     assert any(
         "الأداء المالي" in blob.decode()
         for name, blob in files.items()

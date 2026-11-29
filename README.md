@@ -6,6 +6,8 @@ Turn separate sales, finance and marketing snapshots into one reviewed weekly bu
 
 The optional eighth agent builds portable local Power BI projects, reconciles analytics and exposes seven additional MCP tools. [Power BI guide](docs/POWERBI.md)
 
+Release resources: [v0.1.0 notes](docs/RELEASE-NOTES-v0.1.0.md) · [Data sources](docs/DATA-HUB.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+
 ## Quick start
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run these commands from the project directory. The first command supplies Python 3.12 if your environment lacks a discoverable interpreter. The project declares Python 3.11–3.13.

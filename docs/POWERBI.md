@@ -41,13 +41,18 @@ The analysis evidence includes least-squares monthly slope, weekday median absol
 
 The agent reconciles core accounting amounts in independent Python and SQL aggregations. On a complete common week it also invokes the prior seven-agent workflow and checks the accepted profit. DAX validation accepts exact expressions from the generated catalog. Power BI execution of those expressions is a separate check. Generated Power Query M imports normalized embedded snapshots using CSV and GZip. It has no connections, credentials or user-authored expressions. To refresh from changed input records, regenerate the PBIP from the newly approved CSV files. Power BI refresh reimports the embedded snapshot.
 
-Week selection searches backwards for seven observed sales days with exactly one
-expense row per declared branch and one marketing row per declared campaign on
-each day. A receipt includes `latest_candidate_week` if the most recent sales
-week ending on Sunday was skipped. When no week qualifies, the receipt has no
-approved profit. Budget completeness controls budget metrics separately from
-profit. Marketing measures and trend output require complete campaign coverage.
-See the [independent audit fix](POWERBI-AUDIT-FIX.md) for live Desktop results.
+For approved metrics, supply `SalesControl.csv` with `Date,ExpectedOrders`.
+Use an independent export or other authoritative count for each day. Include
+explicit zero counts for days with no orders. A missing count means unknown
+coverage. Counts detect missing or excess rows and can miss a substituted order
+with a matching count. Sales order IDs must also be unique.
+
+Each receipt identifies the requested week, defined as the latest observed or
+declared period closed on Sunday, and reports its missing or mismatched source
+keys. The alternative week and skipped period list are explicit. Weekly approval
+requires all seven sales controls plus one expense per branch and one spend row
+per campaign per day. Missing budget rows suppress budget metrics separately.
+Trends and forecasts require confirmed sales coverage. [Financial review record](POWERBI-AUDIT-FIX.md)
 
 ## MCP and security
 

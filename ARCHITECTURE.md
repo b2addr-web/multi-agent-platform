@@ -27,6 +27,11 @@ flowchart LR
     Reviewer -->|Verified| Report
     Reviewer -->|Bounded correction| Draft
     Reviewer -->|Limit exhausted| Failed
+    Request -->|CLI or stdio Power BI tools| PowerBI["Power BI Agent"]
+    Control["Operator-owned CSVs and independent daily sales counts"] --> PowerBI
+    PowerBI -->|Complete common ISO week| Manager
+    Reviewer -->|Verified weekly reference| PowerBI
+    PowerBI -->|Reviewed local artifacts| PBIP["PBIP, PBIR, TMDL and DAX"]
 ```
 
 An optional human gate precedes draft generation. It authorizes the step, including bounded corrections. Independent steps run in bounded batches on one event loop. The overall deadline includes time spent waiting for approval. FastAPI retains its foundational read-only surface.

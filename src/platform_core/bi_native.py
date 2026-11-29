@@ -120,11 +120,12 @@ def tabular(data: Dataset, catalog: Mapping[str, Measure]) -> dict[str, bytes]:
     monthly_projection = ",\n".join(
         f'    "{name}", [{name}]' for name in monthly if name in catalog
     )
-    files[f"{MODEL}/DAXQueries/Monthly.dax"] = (
-        "EVALUATE\nSUMMARIZECOLUMNS(\n    'Calendar'[YearMonth],\n"
-        + monthly_projection
-        + "\n)\nORDER BY 'Calendar'[YearMonth]\n"
-    ).encode()
+    if monthly_projection:
+        files[f"{MODEL}/DAXQueries/Monthly.dax"] = (
+            "EVALUATE\nSUMMARIZECOLUMNS(\n    'Calendar'[YearMonth],\n"
+            + monthly_projection
+            + "\n)\nORDER BY 'Calendar'[YearMonth]\n"
+        ).encode()
     return files
 
 
@@ -246,6 +247,8 @@ def pbir(data: Dataset, catalog: Mapping[str, Measure], arabic: bool) -> dict[st
         index: str,
         box: tuple[int, int, int, int],
         roles: dict[str, list[tuple[str, str, bool]]],
+        *,
+        heading: str | None = None,
     ) -> None:
         x, y, width, height = box
         key = short_id(f"{page}:{index}")
@@ -264,6 +267,23 @@ def pbir(data: Dataset, catalog: Mapping[str, Measure], arabic: bool) -> dict[st
             }
             for role, refs in roles.items()
         }
+        config: dict[str, object] = {
+            "visualType": kind,
+            "query": {"queryState": projections},
+            "drillFilterOtherVisuals": True,
+        }
+        if heading is not None:
+            config["visualContainerObjects"] = {
+                "title": [
+                    {
+                        "properties": {
+                            "show": {"expr": {"Literal": {"Value": "true"}}},
+                            "text": {"expr": {"Literal": {"Value": f"'{heading}'"}}},
+                            "alignment": {"expr": {"Literal": {"Value": "'right'"}}},
+                        }
+                    }
+                ],
+            }
         files[f"{root}/pages/{page}/visuals/{key}/visual.json"] = schema(
             f"{report_schema}/visualContainer/2.13.0",
             name=key,
@@ -275,15 +295,14 @@ def pbir(data: Dataset, catalog: Mapping[str, Measure], arabic: bool) -> dict[st
                 "z": len(files),
                 "tabOrder": len(files),
             },
-            visual={
-                "visualType": kind,
-                "query": {"queryState": projections},
-                "drillFilterOtherVisuals": True,
-            },
+            visual=config,
         )
 
     def slicer(page: str, table: str, name: str, x: int) -> None:
-        visual(page, "slicer", name, (x, 22, 220, 100), {"Values": [(table, name, False)]})
+        # A chart can share the same field label. Give slicers distinct visual IDs.
+        visual(
+            page, "slicer", f"slicer:{name}", (x, 22, 220, 100), {"Values": [(table, name, False)]}
+        )
 
     def chart(
         page: str,
@@ -295,8 +314,18 @@ def pbir(data: Dataset, catalog: Mapping[str, Measure], arabic: bool) -> dict[st
     ) -> None:
         selection = [("Sales", name, True) for name in measures if name in catalog]
         if selection:
+            heading = (
+                "، ".join(label(name) for _, name, _ in selection) + f" حسب {label(category)}"
+                if arabic
+                else None
+            )
             visual(
-                page, kind, category, box, {"Category": [(table, category, False)], "Y": selection}
+                page,
+                kind,
+                category,
+                box,
+                {"Category": [(table, category, False)], "Y": selection},
+                heading=heading,
             )
 
     def grid(

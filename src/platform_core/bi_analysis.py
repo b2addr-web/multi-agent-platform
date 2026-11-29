@@ -7,7 +7,7 @@ from datetime import date
 from statistics import mean, median
 from typing import Literal, NamedTuple, TypedDict
 
-from .bi_data import BIError, Dataset
+from .bi_data import BIError, Dataset, confirmed_sales_days, sales_complete
 
 
 class Measure(NamedTuple):
@@ -16,11 +16,20 @@ class Measure(NamedTuple):
 
 
 BASE = {
-    "Sales Orders": Measure("DISTINCTCOUNT(Sales[OrderID])", "#,0"),
-    "Total Revenue": Measure(
-        "DIVIDE(SUM(Sales[Gross]) - SUM(Sales[Discount]) - SUM(Sales[Refund]), 100)"
+    "Sales Orders": Measure(
+        "VAR Orders = DISTINCTCOUNT(Sales[OrderID]) "
+        "VAR SelectedDays = COUNTROWS('Calendar') RETURN IF("
+        "SelectedDays > 0 && SelectedDays = SUM('Calendar'[SalesComplete]), "
+        "COALESCE(Orders, 0), Orders)",
+        "#,0",
     ),
-    "Cost of Goods": Measure("DIVIDE(SUM(Sales[COGS]), 100)"),
+    "Total Revenue": Measure(
+        "IF([Sales Orders] = 0 && NOT ISBLANK([Sales Orders]), 0, "
+        "DIVIDE(SUM(Sales[Gross]) - SUM(Sales[Discount]) - SUM(Sales[Refund]), 100))"
+    ),
+    "Cost of Goods": Measure(
+        "IF([Sales Orders] = 0 && NOT ISBLANK([Sales Orders]), 0, DIVIDE(SUM(Sales[COGS]), 100))"
+    ),
     "Gross Profit": Measure("[Total Revenue] - [Cost of Goods]"),
     "Average Order Value": Measure("DIVIDE([Total Revenue], [Sales Orders])"),
     "Active Customers": Measure("DISTINCTCOUNT(Sales[CustomerID])", "#,0"),
@@ -39,7 +48,7 @@ BASE = {
 
 
 def monthly_sales(data: Dataset) -> dict[str, int]:
-    totals: Counter[str] = Counter()
+    totals: Counter[str] = Counter({day[:7]: 0 for day in confirmed_sales_days(data)})
     for row in data.records("Sales"):
         totals[str(row["Date"])[:7]] += net(row["Gross"], row["Discount"], row["Refund"])
     return dict(sorted(totals.items()))
@@ -50,7 +59,9 @@ def net(gross: str | int, discount: str | int, refund: str | int) -> int:
 
 
 def complete_history(data: Dataset) -> bool:
-    recorded = {str(row[1]) for row in data.rows["Sales"]}
+    if not sales_complete(data) or not data.sales_control:
+        return False
+    recorded = data.sales_control
     first, last = date.fromisoformat(min(recorded)), date.fromisoformat(max(recorded))
     return (
         first.day == 1
@@ -79,9 +90,10 @@ def covered_dates(data: Dataset, fact: str, dimension: str) -> set[str]:
 
 
 def covers_sales_dates(data: Dataset, fact: str, dimension: str) -> bool:
-    sale_dates = {str(row[1]) for row in data.rows["Sales"]}
     observed = {str(row[0]) for row in data.rows.get(fact, ())}
-    return sale_dates == observed == covered_dates(data, fact, dimension)
+    return sales_complete(data) and observed == (data.sales_control or {}).keys() == covered_dates(
+        data, fact, dimension
+    )
 
 
 def has_full_costs(data: Dataset) -> bool:
@@ -91,6 +103,8 @@ def has_full_costs(data: Dataset) -> bool:
 
 
 def measures(data: Dataset) -> dict[str, Measure]:
+    if not sales_complete(data):
+        return {"Validated Rows": BASE["Validated Rows"]}
     result = dict(BASE)
     if has_full_costs(data):
         result.update(
@@ -196,13 +210,15 @@ def independent_totals(data: Dataset) -> dict[str, int]:
             ((row[2],) for row in data.rows.get("Marketing", ())),
         )
         check = connection.execute(
-            "SELECT SUM(gross)-SUM(discount)-SUM(refund), SUM(cogs),"
+            "SELECT COALESCE(SUM(gross-discount-refund),0), COALESCE(SUM(cogs),0),"
             "(SELECT COALESCE(SUM(amount),0) FROM expense),"
             "(SELECT COALESCE(SUM(amount),0) FROM marketing), COUNT(*)"
             " FROM sale"
         ).fetchone()
     if check != (revenue, cogs, operating, spend, len(data.rows["Sales"])):
         raise BIError("independent_totals_mismatch")
+    if not sales_complete(data):
+        return {}
     values = {
         "revenue_minor": revenue,
         "cogs_minor": cogs,
@@ -216,6 +232,8 @@ def independent_totals(data: Dataset) -> dict[str, int]:
 
 
 def trends(data: Dataset) -> dict[str, object]:
+    if not sales_complete(data):
+        return {"status": "sales_coverage_unverified"}
     monthly = monthly_sales(data)
     values = list(monthly.values())
     center = (len(values) - 1) / 2
@@ -262,8 +280,8 @@ def trends(data: Dataset) -> dict[str, object]:
         cumulative += products[key][0]
         revenue, profit = products[key]
         abc.append((key, revenue, profit, label))
-    median_frequency = median(row[0] for row in customers.values())
-    median_value = median(row[1] for row in customers.values())
+    median_frequency = median((row[0] for row in customers.values())) if customers else 0
+    median_value = median((row[1] for row in customers.values())) if customers else 0
     segments = Counter(
         ("high_frequency" if frequency >= median_frequency else "low_frequency")
         + ("_high_value" if amount >= median_value else "_low_value")

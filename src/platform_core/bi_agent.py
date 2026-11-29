@@ -7,19 +7,31 @@ import gzip
 import json
 import re
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Annotated
+from typing import Annotated, TypeVar
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from .agents import agent_names
 from .bi_analysis import covered_dates, forecast, independent_totals, measures, net, trends
-from .bi_data import RELATIONSHIPS, TABLES, BIError, Dataset, csv_text, load_dataset, write_demo
+from .bi_data import (
+    RELATIONSHIPS,
+    TABLES,
+    BIError,
+    Dataset,
+    confirmed_sales_days,
+    csv_text,
+    days,
+    load_dataset,
+    order_counts,
+    sales_complete,
+    write_demo,
+)
 from .bi_native import MODEL, NAME, PAGE_NAMES, json_bytes, pbir, tabular
 from .business import WEEKLY_OBJECTIVE, SyntheticSource, WeeklyRow, business_registry
 from .contracts import TaskRequest
@@ -31,6 +43,7 @@ from .workflow import Principal, State, WorkflowEngine
 BI_AGENT_ID = "power_bi"
 MAX_PROJECTS = 16
 _SUFFIXES = (".pbip", ".pbir", ".pbism", ".tmdl", ".json", ".dax")
+WorkResult = TypeVar("WorkResult")
 
 
 class BIArguments(BaseModel):
@@ -67,7 +80,7 @@ def project_files(data: Dataset, language: Language) -> dict[str, bytes]:
             (point["month"], point["estimate_minor"], point["lower_minor"], point["upper_minor"])
             for point in projection["points"]
         )
-    native = Dataset(rows)
+    native = Dataset(rows, data.sales_control)
     catalog = measures(native)
     return {
         **tabular(native, catalog),
@@ -76,6 +89,7 @@ def project_files(data: Dataset, language: Language) -> dict[str, bytes]:
             {
                 "currency": "SAR",
                 "source_rows": data.counts,
+                "sales_coverage": "confirmed" if sales_complete(data) else "unverified",
                 "accounting_reference": independent_totals(data),
                 "analytics": trends(data),
                 "forecast": projection,
@@ -99,16 +113,87 @@ def verify_payloads(files: Mapping[str, bytes], source: Dataset) -> None:
             raise BIError("partition_data_mismatch")
 
 
+def week_id(day: date) -> str:
+    iso = day.isocalendar()
+    return f"{iso.year}-W{iso.week:02}"
+
+
+def week_issues(
+    data: Dataset, sunday: date
+) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    required = [day.isoformat() for day in days(sunday - timedelta(days=6), sunday)]
+    counts = order_counts(data)
+    expected = data.sales_control or {}
+    costs: list[dict[str, object]] = []
+    budget: list[dict[str, object]] = []
+    for day in required:
+        target = expected.get(day)
+        if target is None or counts[day] != target:
+            costs.append(
+                {
+                    "source": "Sales",
+                    "date": day,
+                    "expected_orders": target,
+                    "observed_orders": counts[day],
+                    "reason": "unknown_expectation" if target is None else "order_count_mismatch",
+                }
+            )
+    for source, dimension, issues in (
+        ("Expense", "Branch", costs),
+        ("Marketing", "Campaign", costs),
+        ("Budget", "Branch", budget),
+    ):
+        keys = {int(row[0]) for row in data.rows.get(dimension, ())}
+        if not keys:
+            issues.append({"source": source, "reason": "unknown_expected_keys"})
+            continue
+        observed: dict[str, set[int]] = {day: set() for day in required}
+        for row in data.rows.get(source, ()):
+            day = str(row[0])
+            if day in observed:
+                observed[day].add(int(row[1]))
+        valid = covered_dates(data, source, dimension)
+        for day in required:
+            if day not in valid:
+                missing = sorted(keys - observed[day])
+                issues.append(
+                    {
+                        "source": source,
+                        "date": day,
+                        "reason": "missing_keys" if missing else "conflicting_keys",
+                        "missing_ids": missing[:32],
+                        "missing_count": len(missing),
+                    }
+                )
+    return costs, budget
+
+
 async def review_week(data: Dataset) -> dict[str, object]:
-    """Cross-check the last complete common ISO week through the prior seven roles."""
-    if not data.rows.get("Expense") or not data.rows.get("Marketing"):
-        return {"status": "insufficient_finance_or_marketing"}
-    sales_days = {date.fromisoformat(str(row[1])) for row in data.rows["Sales"]}
+    """Check the latest closed ISO week and disclose any fallback and its cause."""
+    observed = order_counts(data)
+    known_days = observed.keys() | (data.sales_control or {}).keys()
+    known_days.update(
+        str(row[0]) for source in ("Expense", "Marketing") for row in data.rows.get(source, ())
+    )
+    if not known_days:
+        return {"status": "insufficient_common_week", "reason": "no_period"}
+    latest = date.fromisoformat(max(known_days))
+    latest_end = latest.toordinal() - (latest.weekday() + 1) % 7
+    if latest_end < 7:
+        return {"status": "insufficient_common_week", "reason": "no_closed_week"}
+    latest_sunday = date.fromordinal(latest_end)
+    issues, budget = week_issues(data, latest_sunday)
+    period: dict[str, object] = {
+        "requested_week": week_id(latest_sunday),
+        "period_issues": issues,
+        "budget_issues": budget,
+    }
     common = {
         date.fromisoformat(value)
         for value in covered_dates(data, "Expense", "Branch")
         & covered_dates(data, "Marketing", "Campaign")
-    } & sales_days
+        & confirmed_sales_days(data)
+    }
     sunday = max(
         (
             day
@@ -119,7 +204,7 @@ async def review_week(data: Dataset) -> dict[str, object]:
         default=None,
     )
     if sunday is None:
-        return {"status": "insufficient_common_week"}
+        return {"status": "insufficient_common_week", **period}
     monday = sunday - timedelta(days=6)
     first, last = monday.isoformat(), sunday.isoformat()
     sales = [row for row in data.rows["Sales"] if first <= str(row[1]) <= last]
@@ -131,15 +216,15 @@ async def review_week(data: Dataset) -> dict[str, object]:
             "Sales": tuple(sales),
             "Expense": tuple(expenses),
             "Marketing": tuple(marketing),
-        }
+        },
+        {day: count for day, count in (data.sales_control or {}).items() if first <= day <= last},
     )
     expected = independent_totals(scoped).get("net_profit_minor")
     if expected is None:
         raise BIError("weekly_review_incomplete_costs")
-    week = monday.isocalendar()
     source = WeeklyRow(
         source_id="powerbi-week",
-        week=f"{week.year}-W{week.week:02}",
+        week=week_id(monday),
         orders=len(sales),
         revenue_halalas=sum(net(row[6], row[7], row[8]) for row in sales),
         operating_cost_halalas=sum(int(row[9]) for row in sales)
@@ -180,12 +265,15 @@ async def review_week(data: Dataset) -> dict[str, object]:
         "week": source.week,
         "profit_minor": expected,
         "agents": [*agent_names(), BI_AGENT_ID],
+        **period,
     }
-    most_recent_sale = max(sales_days)
-    latest_sunday = most_recent_sale - timedelta(days=(most_recent_sale.weekday() + 1) % 7)
     if latest_sunday != sunday:
-        latest = latest_sunday.isocalendar()
-        result["latest_candidate_week"] = f"{latest.year}-W{latest.week:02}"
+        result["latest_candidate_week"] = week_id(latest_sunday)
+        result["alternative_week"] = source.week
+        result["excluded_weeks"] = [
+            week_id(latest_sunday - timedelta(days=offset))
+            for offset in range(0, (latest_sunday - sunday).days, 7)
+        ]
     return result
 
 
@@ -250,6 +338,26 @@ class PowerBIAgent:
             raise BIError("invalid_output_root")
         self.projects: dict[UUID, ApprovedProject] = {}
         self._generation_lock = asyncio.Lock()
+        self._worker_busy = False
+
+    async def _work(self, operation: Callable[[], WorkResult]) -> WorkResult:
+        if self._worker_busy:
+            raise BIError("powerbi_worker_busy")
+        self._worker_busy = True
+        task = asyncio.create_task(asyncio.to_thread(operation))
+
+        def clear(completed: asyncio.Task[WorkResult]) -> None:
+            self._worker_busy = False
+            if not completed.cancelled():
+                completed.exception()
+
+        try:
+            return await asyncio.shield(task)
+        finally:
+            if task.done():
+                clear(task)
+            else:
+                task.add_done_callback(clear)
 
     async def inspect_data_model(self, args: BIArguments) -> BIOutput:
         return BIOutput(
@@ -276,17 +384,18 @@ class PowerBIAgent:
         )
 
     async def generate_dax_measures(self, args: BIArguments) -> BIOutput:
-        catalog = await asyncio.to_thread(measures, self.data)
+        catalog = await self._work(lambda: measures(self.data))
         return BIOutput(result={"measures": {name: spec.dax for name, spec in catalog.items()}})
 
     async def validate_dax_measures(self, args: BIMeasures) -> BIOutput:
-        catalog = await asyncio.to_thread(measures, self.data)
+        catalog, accounting = await self._work(
+            lambda: (measures(self.data), independent_totals(self.data))
+        )
         rejected = [
             name
             for name, expression in args.measures.items()
             if name not in catalog or expression != catalog[name].dax
         ]
-        accounting = await asyncio.to_thread(independent_totals, self.data)
         return BIOutput(
             result={
                 "verified": not rejected,
@@ -297,17 +406,17 @@ class PowerBIAgent:
         )
 
     async def analyze_business_trends(self, args: BIArguments) -> BIOutput:
-        return BIOutput(result=await asyncio.to_thread(trends, self.data))
+        return BIOutput(result=await self._work(lambda: trends(self.data)))
 
     async def forecast_business_performance(self, args: BIHorizon) -> BIOutput:
-        return BIOutput(result=dict(await asyncio.to_thread(forecast, self.data, args.months)))
+        return BIOutput(result=dict(await self._work(lambda: forecast(self.data, args.months))))
 
     async def generate_powerbi_project(self, args: BIProject) -> BIOutput:
         async with self._generation_lock:
             if len(self.projects) >= MAX_PROJECTS:
                 raise BIError("project_session_limit")
             reconciliation = await review_week(self.data)
-            files = await asyncio.to_thread(self._prepare, args.language, reconciliation)
+            files = await self._work(lambda: self._prepare(args.language, reconciliation))
             key = uuid4()
             target = publish(self.output, key, files)
             self.projects[key] = ApprovedProject(args.language, reconciliation)
@@ -334,10 +443,13 @@ class PowerBIAgent:
         approved = self.projects.get(args.project_id)
         if approved is None:
             raise BIError("project_not_in_session")
-        expected = await asyncio.to_thread(
-            self._prepare, approved.language, approved.reconciliation
+        verified = await self._work(
+            lambda: review_export(
+                self.output,
+                args.project_id,
+                self._prepare(approved.language, approved.reconciliation),
+            )
         )
-        verified = await asyncio.to_thread(review_export, self.output, args.project_id, expected)
         return BIOutput(result={"verified_static": verified, "engine_execution": "unverified"})
 
 

@@ -75,3 +75,16 @@ The default server uses deterministic code and the simulated planner. Client-sid
 
 The optional report tools appear when `--report-output` is configured. See the
 [English reporting guide](REPORTING.md) and [دليل التصدير](REPORTING.ar.md).
+
+## Complete tool catalog
+
+| Configuration | Tools |
+| --- | --- |
+| Base stdio | `list_agents`, `get_agent_info`, `list_data_sources`, `analyze_sales`, `analyze_finance`, `analyze_marketing`, `generate_business_report`, `review_report`, `run_demo` |
+| Data hub | `list_connector_types`, `get_source_schema`, `check_data_quality` |
+| Report output | `request_approved_report`, `export_approved_report`, `get_report_status`, `get_report_review` |
+| Power BI | `inspect_data_model`, `generate_powerbi_project`, `generate_dax_measures`, `validate_dax_measures`, `analyze_business_trends`, `forecast_business_performance`, `review_powerbi_project` |
+
+To expose all 23 tools, configure the hub with `--config`, specify
+`--report-output`, and supply both `--powerbi-data` and `--powerbi-output`.
+Use approved absolute paths at client startup. [Power BI guide](POWERBI.md)

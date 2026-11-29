@@ -1,6 +1,7 @@
 """Typed local input for the business intelligence star schema."""
 
 import csv
+from collections import Counter
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -63,7 +64,9 @@ INPUTS = {
     ),
 }
 DERIVED = {
-    "Calendar": table("Date", Date="date", Year="int", Month="int", YearMonth="text"),
+    "Calendar": table(
+        "Date", Date="date", Year="int", Month="int", YearMonth="text", SalesComplete="int"
+    ),
     "Scenario": table("ChangePct", ChangePct="int"),
     "Quality": table("TableName", TableName="text", Rows="int"),
     "Forecast": table(
@@ -71,6 +74,7 @@ DERIVED = {
     ),
 }
 TABLES = {**INPUTS, **DERIVED}
+SALES_CONTROL = table("Date", Date="date", ExpectedOrders="int")
 # Facts point to dimensions; every filter flows only from the unique dimension end.
 RELATIONSHIPS = (
     ("Sales", "Date", "Calendar"),
@@ -102,6 +106,7 @@ def csv_text(spec: Table, rows: Iterator[Row]) -> str:
 @dataclass(frozen=True)
 class Dataset:
     rows: Mapping[str, tuple[Row, ...]]
+    sales_control: Mapping[str, int] | None = None
 
     def records(self, name: str) -> Iterator[dict[str, Cell]]:
         columns = [field for field, _ in TABLES[name].columns]
@@ -111,6 +116,28 @@ class Dataset:
     @property
     def counts(self) -> dict[str, int]:
         return {name: len(rows) for name, rows in self.rows.items()}
+
+
+def order_counts(data: Dataset) -> Counter[str]:
+    return Counter(str(row[1]) for row in data.rows["Sales"])
+
+
+def confirmed_sales_days(data: Dataset) -> set[str]:
+    observed = order_counts(data)
+    return {
+        day for day, expected in (data.sales_control or {}).items() if observed[day] == expected
+    }
+
+
+def sales_complete(data: Dataset) -> bool:
+    control = data.sales_control
+    if not control or set(control) != confirmed_sales_days(data):
+        return False
+    dates = sorted(control)
+    return (
+        order_counts(data).keys() <= control.keys()
+        and len(dates) == (date.fromisoformat(dates[-1]) - date.fromisoformat(dates[0])).days + 1
+    )
 
 
 def _cell(value: str, dtype: str) -> Cell:
@@ -157,7 +184,7 @@ def load_dataset(root: Path) -> Dataset:
     rows: dict[str, tuple[Row, ...]] = {}
     total_bytes = 0
     total_rows = 0
-    for name, spec in INPUTS.items():
+    for name, spec in {**INPUTS, "SalesControl": SALES_CONTROL}.items():
         try:
             payload = read_local_source(root, f"{name}.csv", (".csv",), MAX_BYTES)
         except FileNotFoundError:
@@ -176,9 +203,10 @@ def load_dataset(root: Path) -> Dataset:
         total_rows += len(rows[name])
         if total_rows > MAX_TOTAL_ROWS:
             raise BIError("dataset_row_limit")
-    if not rows["Sales"]:
+    control = {str(day): int(count) for day, count in rows.pop("SalesControl", ())} or None
+    if not rows["Sales"] and not control:
         raise BIError("sales_required")
-    configured = Dataset(rows)
+    configured = Dataset(rows, control)
     for sale in configured.records("Sales"):
         if (
             int(sale["Discount"]) + int(sale["Refund"]) > int(sale["Gross"])
@@ -189,22 +217,30 @@ def load_dataset(root: Path) -> Dataset:
         if fact not in rows or dimension == "Calendar":
             continue
         allowed = {record[field] for record in configured.records(dimension)}
-        if any(record[field] not in allowed for record in configured.records(fact)):
+        if not allowed or any(record[field] not in allowed for record in configured.records(fact)):
             raise BIError("invalid_foreign_key")
     dates = [
         str(row[0]) for name in ("Expense", "Budget", "Marketing") for row in rows.get(name, ())
     ]
     dates.extend(str(row[1]) for row in rows["Sales"])
+    dates.extend(control or {})
     first = date.fromisoformat(min(dates)).replace(month=1, day=1)
     last = date.fromisoformat(max(dates)).replace(month=12, day=31)
     if (last - first).days >= MAX_DAYS:
         raise BIError("calendar_range_limit")
+    confirmed = confirmed_sales_days(configured)
     rows["Calendar"] = tuple(
-        (day.isoformat(), day.year, day.month, day.isoformat()[:7]) for day in days(first, last)
+        (value, day.year, day.month, value[:7], int(value in confirmed))
+        for day in days(first, last)
+        for value in (day.isoformat(),)
     )
     rows["Scenario"] = tuple((step,) for step in range(-20, 21, 5))
     rows["Quality"] = tuple((name, len(records)) for name, records in rows.items())
-    return Dataset(rows)
+    return configured
+
+
+def _demo_volume(day: date) -> int:
+    return 130 + day.month * 2 + (day.year - 2024) * 10
 
 
 def synthetic_tables() -> dict[str, Iterator[Row]]:
@@ -214,8 +250,7 @@ def synthetic_tables() -> dict[str, Iterator[Row]]:
     def sales() -> Iterator[Row]:
         order_id = 0
         for day in calendar:
-            volume = 130 + day.month * 2 + (day.year - 2024) * 10
-            for _ in range(volume):
+            for _ in range(_demo_volume(day)):
                 order_id += 1
                 units = rng.randint(1, 4)
                 gross = units * rng.randrange(1200, 16000)
@@ -262,3 +297,7 @@ def write_demo(root: Path) -> None:
     root.mkdir(parents=False, exist_ok=False)
     for name, rows in synthetic_tables().items():
         (root / f"{name}.csv").write_bytes(csv_text(INPUTS[name], rows).encode("utf-8"))
+    control = (
+        (day.isoformat(), _demo_volume(day)) for day in days(date(2024, 1, 1), date(2025, 12, 31))
+    )
+    (root / "SalesControl.csv").write_bytes(csv_text(SALES_CONTROL, control).encode("utf-8"))

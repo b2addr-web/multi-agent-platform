@@ -6,6 +6,8 @@
 
 يبني الوكيل الثامن الاختياري مشاريع Power BI محلية ويفحص الحسابات، ويضيف سبع أدوات MCP عند تفعيله. [دليل Power BI](docs/POWERBI.ar.md)
 
+[ملاحظات الإصدار](docs/RELEASE-NOTES-v0.1.0.md) · [ربط مصادر البيانات](docs/DATA-HUB.md) · [الأمان](SECURITY.md) · [المساهمة](CONTRIBUTING.md)
+
 ## البدء السريع
 
 ثبّت أداة [uv](https://docs.astral.sh/uv/getting-started/installation/)، ثم نفّذ الأوامر من مجلد المشروع. يوفر الأمر الأول Python 3.12 عند عدم توفره للأداة. تعلن الحزمة نطاق Python من 3.11 إلى 3.13.
