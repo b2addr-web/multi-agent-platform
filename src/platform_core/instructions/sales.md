@@ -1,1 +1,1 @@
-Choose order_volume or recorded_revenue from the offered labels. Describe only the chosen measure in the current week. A single snapshot cannot establish growth, decline, or a causal explanation.
+Choose order_volume (عدد الطلبات) when order activity is the focus, including zero orders. Choose recorded_revenue (الإيرادات) for a revenue observation. Describe the current week only. Never infer price changes, growth, decline, or causes from a single snapshot.

@@ -14,6 +14,7 @@ from platform_core.intelligence import Intelligence
 from platform_core.intent import Intent, classify_request
 from platform_core.mcp_server import LocalTools, SourceArguments, ToolFailure
 from platform_core.model_transport import ModelFailure, ProviderName, make_provider
+from platform_core.reasoning import verify_claims
 
 REQUESTS = (
     ("en", "Please analyze sales only.", Intent.SALES),
@@ -87,6 +88,41 @@ async def report_memory(settings: AISettings) -> None:
     )
 
 
+async def evaluate_scoped(settings: AISettings) -> None:
+    row = WeeklyRow(
+        source_id="scoped-loss",
+        week="2025-W13",
+        orders=5,
+        revenue_halalas=40_000,
+        operating_cost_halalas=150_000,
+        campaign_spend_halalas=40_000,
+        conversions=0,
+    )
+    tools = LocalTools({row.source_id: row}, settings)
+    args = SourceArguments(source_id=row.source_id)
+    for operation in (tools.analyze_sales, tools.analyze_finance, tools.analyze_marketing):
+        started = perf_counter()
+        result = await operation(args)
+        assert result.explanation is not None and verify_claims(row, [result.explanation])
+        assert result.model_usage is not None and all(
+            not item.simulated for item in result.model_usage
+        )
+        print(
+            json.dumps(
+                {
+                    "task": "scoped_analysis",
+                    "model": settings.model,
+                    "agent": result.agent_id,
+                    "raw_choice": result.model_choice,
+                    "verified_choice": result.explanation.code,
+                    "evidence": result.explanation.evidence,
+                    "elapsed_s": round(perf_counter() - started, 2),
+                }
+            ),
+            flush=True,
+        )
+
+
 async def evaluate(settings: AISettings) -> None:
     cases = [
         ("higher-sales", "2025-W10", 90, 340_000, 55, 150_000),
@@ -158,6 +194,7 @@ async def evaluate(settings: AISettings) -> None:
             flush=True,
         )
     await evaluate_requests(settings)
+    await evaluate_scoped(settings)
     await report_memory(settings)
     if failures:
         raise SystemExit(1)
@@ -167,9 +204,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default="qwen2.5:0.5b")
     parser.add_argument("--endpoint", default="http://127.0.0.1:11434")
+    parser.add_argument("--scoped-only", action="store_true")
     args = parser.parse_args()
     asyncio.run(
-        evaluate(
+        (evaluate_scoped if args.scoped_only else evaluate)(
             AISettings(
                 mode=Mode.LOCAL,
                 provider=ProviderName.OLLAMA,

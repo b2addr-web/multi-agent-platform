@@ -21,11 +21,11 @@ from .model_transport import (
 from .providers import ModelBudget, ModelReply
 from .reasoning import (
     Finding,
-    canonical_claim,
     decision_context,
     facts,
     finance_code,
     options,
+    preferred_claim,
     verify_claims,
 )
 from .workflow import Limits, Principal, Snapshot, State, WorkflowEngine
@@ -90,7 +90,7 @@ class Intelligence:
         request = StructuredRequest(instructions, data, choices, self.settings.max_output_tokens)
         # Conservative preflight estimate. Provider-specific framing can differ.
         estimate = 256 + len(
-            json.dumps([instructions, data, request.schema()], ensure_ascii=True).encode("ascii")
+            json.dumps([instructions, data, request.schema()], ensure_ascii=False).encode("utf-8")
         )
         reserve = estimate + request.max_output_tokens
         if reserve > self.settings.max_context_tokens:
@@ -166,13 +166,7 @@ class Intelligence:
         for role, choices in options(row).items():
             selected = await self.choose(role, decision_context(row, choices), choices)
             raw[role] = selected
-            published = selected
-            # The model votes among all three classes. A wrong vote never reaches the report.
-            if role is AgentName.FINANCE:
-                published = expected_finance
-            elif role is AgentName.MARKETING and "audit_tracking" in choices:
-                published = "audit_tracking"
-            findings.append(canonical_claim(row, published))
+            findings.append(preferred_claim(row, role, selected))
         findings.sort(key=lambda finding: -finding.priority)
         if not verify_claims(row, findings):
             raise ModelFailure("advice_evidence_mismatch")
@@ -185,7 +179,13 @@ class Intelligence:
         lead = codes[0]
         decision = await self.choose(
             AgentName.REVIEWER,
-            {"lead": lead, "grounded_sections": list(codes), "arithmetic_verified": True},
+            {
+                "lead": lead,
+                "grounded_sections": list(codes),
+                "arithmetic_verified": True,
+                "financial_evidence": facts(row),
+                "financial_conclusion": expected_finance,
+            },
             ("verified", "withhold"),
         )
         assert self.settings.provider is not None
@@ -202,6 +202,27 @@ class Intelligence:
             marketing_model_choice=raw[AgentName.MARKETING],
             model_lead_choice=model_lead,
         )
+
+
+async def run_scoped_advice(
+    row: WeeklyRow, role: AgentName, settings: AISettings
+) -> tuple[Finding, str, list[Usage]]:
+    if settings.provider is None:
+        raise ModelFailure("model_provider_required")
+    provider = make_provider(
+        settings.provider, settings.model, settings.endpoint, settings.timeout_seconds
+    )
+    session = Intelligence(settings, provider, load_instructions(settings.instructions_dir))
+    choices = options(row)[role]
+    try:
+        async with asyncio.timeout(settings.run_timeout_seconds):
+            selected = await session.choose(role, decision_context(row, choices), choices)
+    except TimeoutError:
+        raise ModelFailure("model_run_timeout") from None
+    finding = preferred_claim(row, role, selected)
+    if not verify_claims(row, [finding]):
+        raise ModelFailure("advice_evidence_mismatch")
+    return finding, selected, session.usage
 
 
 async def run_intelligent_report(

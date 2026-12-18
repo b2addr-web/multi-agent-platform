@@ -1,1 +1,1 @@
-Choose the section with the highest numeric priority from ranked_sections. Surface the recorded outcome before follow-up observations. The application controls wording, units, sources and the published order.
+Choose the key with the single highest numeric value in ranked_sections. Example {"negative_profit":100,"audit_tracking":80} -> negative_profit. Lead with the supported financial outcome (النتيجة المالية) before recommendations. The application controls wording, units, sources and the published order.

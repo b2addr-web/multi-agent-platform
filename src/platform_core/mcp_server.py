@@ -40,13 +40,13 @@ from .contracts import AgentName, SourceId, TaskRequest
 from .data_connectors import default_registry
 from .data_schema import HubSnapshot, Quality
 from .demo import demo_results
-from .intelligence import Advice, run_intelligent_report
+from .intelligence import Advice, Usage, run_intelligent_report, run_scoped_advice
 from .json_input import load_json
 from .mcp_sources import load_sources
 from .model_transport import ModelFailure
 from .providers import FakeProvider, ModelBudget, ModelReply
 from .reasoning import Finding as EvidenceClaim
-from .reasoning import canonical_claim, facts, finance_code, verify_claims
+from .reasoning import canonical_claim, facts, finance_code, preferred_claim, verify_claims
 from .report_document import Format, Language, ReportError, approved_snapshot, load_theme
 from .report_service import Receipt, ReportCatalog, ReportReview, ReportStatus
 from .workflow import (
@@ -124,6 +124,8 @@ class AnalysisOutput(BaseModel):
     currency: Literal["SAR"]
     metrics: dict[str, int]
     explanation: EvidenceClaim | None = None
+    model_choice: str | None = None
+    model_usage: list[Usage] | None = None
 
 
 class ReportOutput(BaseModel):
@@ -286,12 +288,20 @@ class LocalTools:
         assert result.report is not None
         row = self._source(args.source_id)
         metrics = {key: value for key, value in result.report.output.items() if type(value) is int}
-        explanation = None
         if agent is AgentName.FINANCE:
             net = facts(row)["profit_halalas"]
             if metrics.get("profit_halalas") != net:
                 raise ToolFailure("report_evidence_mismatch")
-            explanation = canonical_claim(row, finance_code(net))
+        explanation = preferred_claim(row, agent)
+        choice = None
+        usage = None
+        if self.settings.mode != Mode.DETERMINISTIC:
+            try:
+                explanation, choice, usage = await run_scoped_advice(row, agent, self.settings)
+            except ModelFailure as exc:
+                raise ToolFailure(str(exc)) from None
+        if not verify_claims(row, [explanation]):
+            raise ToolFailure("advice_evidence_mismatch")
         return AnalysisOutput(
             execution_id=result.id,
             agent_id=agent,
@@ -300,6 +310,8 @@ class LocalTools:
             currency=row.currency,
             metrics=metrics,
             explanation=explanation,
+            model_choice=choice,
+            model_usage=usage,
         )
 
     async def analyze_sales(self, args: SourceArguments) -> AnalysisOutput:

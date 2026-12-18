@@ -2,6 +2,10 @@
 
 ## Unreleased — Local Power BI
 
+- Preserve native Unicode in model prompt data, expand bounded Arabic routing,
+  and improve bilingual role instructions.
+- Provide source-verified scoped explanations and optional specialist model
+  calls with separate raw choice and token usage.
 - Reconcile the latest complete ISO week only after verifying every branch expense
   and every campaign spend record for all seven days.
 - Guard financial measures against mismatched filters and suppress campaign and

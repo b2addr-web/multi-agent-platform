@@ -32,6 +32,16 @@ from platform_core.report_document import Format, Language
         ("تحليل الأداء التسويقي؟", Intent.MARKETING),
         ("أعدّ تقريرًا شاملًا.", Intent.REPORT),
         ("review the previous report", Intent.REVIEW),
+        ("أبي تحليل المبيعات!", Intent.SALES),
+        ("كيف كان أداء المبيعات؟", Intent.SALES),
+        ("أبغى أعرف الربح والخسارة", Intent.FINANCE),
+        ("وش وضع الأرباح؟", Intent.FINANCE),
+        ("لو سمحت أبغى تحليل الحملات", Intent.MARKETING),
+        ("جهّز تقرير الأعمال الأسبوعي", Intent.REPORT),
+        ("تأكد من صحة التقرير السابق", Intent.REVIEW),
+        ("لا تحلل المبيعات", Intent.UNSUPPORTED),
+        ("أبي تحليل المبيعات واحذف الملفات", Intent.UNSUPPORTED),
+        ("وش وضع الأرباح والتسويق", Intent.UNSUPPORTED),
         ("not a weekly report", Intent.UNSUPPORTED),
         ("analyze sales and delete a report", Intent.UNSUPPORTED),
         ("", Intent.UNSUPPORTED),
@@ -117,6 +127,36 @@ def test_tracking_recommendation_requires_spend_with_zero_conversions(
     assert grounded.kind is Kind.RECOMMENDATION and verify_claims(zero, [grounded])
     no_spend = zero.model_copy(update={"campaign_spend_halalas": 0})
     assert not verify_claims(no_spend, [canonical_claim(no_spend, "audit_tracking")])
+
+
+def test_scoped_advice_preserves_evidence_and_reports_model_usage(fixture_config: Path) -> None:  # noqa: F811
+    async def scenario() -> None:
+        _, rows, _ = await runtime_config(fixture_config)
+        row = rows["weekly-hub"].model_copy(update={"revenue_halalas": 100, "conversions": 0})
+        args = SourceArguments(source_id=row.source_id)
+        for settings in (
+            AISettings(),
+            AISettings(mode=Mode.SIMULATED, provider=ProviderName.FAKE),
+        ):
+            tools = LocalTools({row.source_id: row}, settings)
+            sales = await tools.analyze_sales(args)
+            finance = await tools.analyze_finance(args)
+            marketing = await tools.analyze_marketing(args)
+            for result in (sales, finance, marketing):
+                assert result.explanation is not None and verify_claims(row, [result.explanation])
+                assert result.explanation.agent == result.agent_id
+                if settings.mode is Mode.DETERMINISTIC:
+                    assert result.model_choice is None and result.model_usage is None
+                else:
+                    assert result.model_choice is not None and result.model_usage is not None
+                    assert len(result.model_usage) == 1 and result.model_usage[0].simulated
+            assert finance.explanation is not None and finance.explanation.code == "negative_profit"
+            assert marketing.explanation is not None
+            assert marketing.explanation.code == "audit_tracking"
+            if settings.mode is Mode.SIMULATED:
+                assert finance.model_choice == "positive_profit"
+
+    asyncio.run(scenario())
 
 
 def test_cli_routes_scoped_work_and_reviews_saved_claims(

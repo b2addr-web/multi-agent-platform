@@ -124,7 +124,7 @@ def test_context_token_retry_and_timeout_budgets(case: str, expected: str, calls
     if case == "context":
         limits.update(max_context_tokens=256, max_total_tokens=256)
     if case == "retry-budget":
-        limits.update(max_context_tokens=1300, max_total_tokens=1300, retries=1)
+        limits.update(max_context_tokens=2000, max_total_tokens=2000, retries=1)
     probe = Probe()
     session = Intelligence(simulated(**limits), probe, load_instructions(None))
     with pytest.raises(ModelFailure, match=expected):
@@ -214,6 +214,12 @@ def test_provider_http_contracts(
         body = json.loads(request.content)
         assert "tools" not in body and usage_path in body
         assert "weekly_report" in json.dumps(body[usage_path])
+        prompt = (
+            body["contents"][0]["parts"][0]["text"]
+            if name == ProviderName.GEMINI
+            else body["messages"][-1]["content"]
+        )
+        assert "حلل المبيعات" in prompt and json.loads(prompt)["goal"] == "حلل المبيعات"
         return httpx.Response(200, json=responses.get(name, default))
 
     original = httpx.AsyncClient
@@ -228,7 +234,7 @@ def test_provider_http_contracts(
         provider.complete(
             StructuredRequest(
                 "Classify",
-                {"goal": "weekly"},
+                {"goal": "حلل المبيعات"},
                 ("weekly_report",),
                 96,
             )

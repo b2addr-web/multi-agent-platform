@@ -45,7 +45,7 @@ The config bounds context reservations, output and cumulative tokens, individual
 
 ## MCP integration
 
-The nine tools stay available with the existing local stdio configuration. Client AI can call them while the server uses only deterministic application code. To opt into internal model calls for `generate_business_report`, install both extras and replace the source flags in the server command with `--config /absolute/path/to/ai.toml`. Analysis, review, and demo tools remain deterministic. Adjust the client tool timeout above the configured total run deadline when using slow local models. [MCP guide](MCP.md)
+The existing local stdio tools remain available. Client AI can call them while the server uses deterministic application code. To opt into internal model calls for `generate_business_report`, `analyze_sales`, `analyze_finance` or `analyze_marketing`, install both extras and replace the source flags in the server command with `--config /absolute/path/to/ai.toml`. A scoped analysis invokes only the selected specialist's model, exposes its raw choice and token usage, and independently verifies the published explanation. Review, demo, and Power BI computations remain deterministic. Adjust the client tool timeout above the configured total run deadline when using slow local models. [MCP guide](MCP.md)
 
 ## Verified locally
 
@@ -79,4 +79,10 @@ contributions. One weekly snapshot has no historical or attribution evidence.
 
 The bilingual `ask` router uses explicit local phrases. Selected scope controls
 the allowed workers. User wording stays local and is never sent to a provider
-by this entry point. [Review and evaluation record](PHASE8-REVIEW.md)
+by this entry point. Arabic alef variants, diacritics, common Saudi colloquial
+requests and polite prefixes are supported. Compound, negated and unauthorized
+requests remain outside the supported vocabulary. Arabic aggregate prompt text
+is transmitted as UTF-8 and the token preflight accounts for serialized bytes.
+[Review and evaluation record](PHASE8-REVIEW.md)
+
+يدعم الموجّه المحلي عبارات دارجة مثل «أبي تحليل المبيعات» و«أبغى أعرف الربح والخسارة». عند اختيار نموذج محلي، تستدعي التحليلات المنفردة الوكيل المختص وتعرض اختياره واستهلاكه إلى جانب تفسير يتحقق منه الكود. يبقى حساب Power BI والمراجعة المستقلة حتميين.

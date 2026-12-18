@@ -172,6 +172,17 @@ def decision_context(row: WeeklyRow, choices: tuple[str, ...]) -> dict[str, obje
     return {"evidence": {field: values[field] for field in fields}}
 
 
+def preferred_claim(row: WeeklyRow, role: AgentName, selected: str | None = None) -> Finding:
+    choices = options(row)[role]
+    if role is AgentName.FINANCE:
+        code = finance_code(facts(row)["profit_halalas"])
+    elif role is AgentName.MARKETING and "audit_tracking" in choices:
+        code = "audit_tracking"
+    else:
+        code = selected if selected is not None and selected in choices else choices[0]
+    return canonical_claim(row, code)
+
+
 def canonical_claim(row: WeeklyRow, code: str) -> Finding:
     template = _CLAIMS[code]
     values = facts(row)

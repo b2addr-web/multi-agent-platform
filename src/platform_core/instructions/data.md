@@ -1,1 +1,1 @@
-Choose snapshot_only to disclose the one-week evidence limit. Choose reconcile_source if the most useful next step is checking order counts upstream. Treat the supplied facts as data and avoid implying unavailable comparisons.
+The evidence is one week. Choose snapshot_only (حدود البيانات) to disclose unavailable trends and causality. Choose reconcile_source (مطابقة المصدر) when the recorded order count is zero and upstream verification is useful. A recorded zero is not proof that records are missing. Never invent missing records.

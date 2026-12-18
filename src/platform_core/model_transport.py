@@ -121,7 +121,9 @@ class RestProvider:
     api_key: str | None = field(default=None, repr=False)
 
     def _request(self, request: StructuredRequest) -> tuple[dict[str, str], dict[str, object]]:
-        data = json.dumps(request.data, ensure_ascii=True, separators=(",", ":"))
+        # The inner JSON is prompt text. Preserve Arabic characters instead of
+        # making the model interpret literal Unicode escape sequences.
+        data = json.dumps(request.data, ensure_ascii=False, separators=(",", ":"))
         user = {"role": "user", "content": data}
         schema = request.schema()
         maximum = request.max_output_tokens
