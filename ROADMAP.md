@@ -21,7 +21,8 @@
 - [x] CLI, JSON example, and offline default runtime
 - [x] Optional Docker recipe and CI build check
 - [x] Bilingual quickstart, license proposal, and MCP transport compatibility research
-- [ ] Approve the license, validate distribution notices, and authorize publication separately
+- [x] Approve Apache 2.0 and add distribution notices
+- [ ] Authorize public publication
 
 ## MCP server (Phase 3)
 
@@ -53,11 +54,12 @@ Hosted UI, billing, and subscriptions are retired product requirements.
 ## Proposed v0.1.0
 
 - [x] Local Windows and Linux quality gates, installation and documentation
-- [ ] Maintainer decision on the project license and public publication
+- [x] Maintainer approval of Apache 2.0
+- [ ] Maintainer authorization for public publication
 - [ ] GitHub-hosted CI and native Office Arabic visual verification
 
 [Release verification and compatibility limits](docs/RELEASE-QA.md)
 
 ## ملخص خارطة الطريق
 
-اكتمل التشغيل المحلي وخادم MCP ومركز البيانات والتصدير بخمس صيغ واختبار PostgreSQL الحي. تبقى معاينة العربية في Microsoft Office وتشغيل GitHub CI مفتوحين. يخضع اعتماد الرخصة والنشر لموافقة منفصلة.
+اكتمل التشغيل المحلي وخادم MCP ومركز البيانات والتصدير بخمس صيغ واختبار PostgreSQL الحي. اعتُمدت رخصة Apache 2.0. يبقى النشر العام خاضعًا لموافقة صاحب المشروع، وكذلك التحقق من GitHub CI ومعاينة العربية في Microsoft Office.

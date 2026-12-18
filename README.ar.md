@@ -141,4 +141,4 @@ uv run --no-sync mypy
 
 يدعم التقرير أسبوعًا واحدًا بالريال السعودي. يعمل MCP محليًا عبر `stdio`، وتبقى موافقات التقارير في ذاكرة الجلسة. راجع [حدود الأمان والعزل](SECURITY.md).
 
-راجع [توافق عملاء MCP](docs/MCP-COMPATIBILITY.md)، و[المساهمة](CONTRIBUTING.md)، و[الأمان](SECURITY.md)، و[سجل التغييرات](CHANGELOG.md)، و[مقترح الرخصة](docs/LICENSING.md).
+راجع [توافق عملاء MCP](docs/MCP-COMPATIBILITY.md)، و[المساهمة](CONTRIBUTING.md)، و[الأمان](SECURITY.md)، و[سجل التغييرات](CHANGELOG.md)، و[رخصة Apache 2.0](LICENSE)، و[إشعارات التراخيص](NOTICE).

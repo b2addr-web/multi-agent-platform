@@ -1,8 +1,8 @@
-# Licensing proposal | مقترح الرخصة
+# Licensing | الرخصة
 
-**Recommendation: Apache-2.0**, subject to maintainer approval and confirmation of rights in the existing source. It provides an explicit contributor patent grant and a patent-litigation termination clause, and defines rules for preserving notices and identifying modified files. **MIT** is a shorter permissive option with copyright and license notice retention, and has no explicit patent grant in its text.
+**Apache-2.0** was approved by the maintainer on 2026-12-18. The project includes the official [license text](../LICENSE) and [notices](../NOTICE). It provides an explicit contributor patent grant and rules for preserving notices and identifying modified files.
 
-التوصية هي Apache 2.0 لوجود منح صريح لبراءات المساهمين وقواعد واضحة للإشعارات عند التوزيع. أما MIT فهي أقصر وتطلب الاحتفاظ بإشعار الحقوق ونص الرخصة. اعتماد الرخصة وإضافة نصها الرسمي وبيانات الحزمة متوقف على موافقة صاحب الحقوق.
+اعتمد صاحب المشروع رخصة Apache 2.0، وأُضيف نصها الرسمي وملف الإشعارات وبيانات ترخيص الحزمة. يبقى قرار النشر العام بيد صاحب المشروع.
 
 [MIT official text](https://opensource.org/license/mit) · [Apache-2.0 official text](https://www.apache.org/licenses/LICENSE-2.0)
 
@@ -46,6 +46,6 @@ The embedded [Noto Sans Arabic font](https://github.com/google/fonts/tree/main/o
 ships with its own [SIL Open Font License](../src/platform_core/report_assets/OFL.txt).
 The unmodified TTF has SHA-256
 `63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e`.
-لا تحدد رخصة الخط أو اعتماداته رخصة المشروع، ويظل اعتماد رخصة المشروع معلقًا.
+يحتفظ الخط والاعتمادات الخارجية بتراخيصها المستقلة.
 
 Before distributing any package or image, verify the shipped license texts, platform-specific wheels and native components, and preserve notices as required. Review the Docker Python base and OS packages separately. For any distributed MPL-covered files, review file-level source and notice obligations. Windows package metadata alone does not cover those release artifacts. [MPL FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/)

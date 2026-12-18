@@ -18,7 +18,7 @@ multi-agent bi forecast --data bi-data --months 3
 
 Each project receipt includes the relative directory, project ID, and entry point. Extract or move the entire project directory together. In a compatible Power BI Desktop build, open `BusinessIntelligence.pbip`, refresh the model, then inspect the seven pages. In DAX Query View, run `Reconcile.dax` and `Monthly.dax` from the semantic model. Compare the outputs to `analysis-evidence.json`, which records currency amounts in minor units. Format and interaction compatibility depends on the Desktop release.
 
-Run `multi-agent bi review --data bi-data --output bi-output --language ar --project-id <id>` to compare a generated project against its authorized inputs. A saved Desktop edit changes the generated baseline and will be flagged by this check. The reviewer has no expression execution capability. Both English and Arabic reports use the same dimension fields and measures. The Arabic pages translate labels and mirror the layout. Native rendering and drill-through interaction require validation in Desktop.
+Run `multi-agent bi review --data bi-data --output bi-output --language ar --project-id <id>` to compare a generated project against its authorized inputs. A saved Desktop edit changes the generated baseline and will be flagged by this check. The reviewer has no expression execution capability. Both English and Arabic reports use the same dimension fields and measures. The Arabic pages translate labels and mirror the layout. [Native Desktop verification](AGENT-QUALITY.md) covers both languages. Interactive drill-through is outside v0.1.0 support, since the Product binding is declared on the sales page and the report has no separate product-detail navigation flow.
 
 ## Model and data contract
 

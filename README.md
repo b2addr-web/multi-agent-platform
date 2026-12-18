@@ -141,4 +141,4 @@ Deterministic mode calculates and reviews every metric in Python. The optional `
 
 The report covers a single ISO week in SAR. The MCP server is local stdio with session-local approvals. Programmatic workflow identity checks rely on the caller's trusted composition root. See [Security](SECURITY.md) for data boundaries and current deployment limits.
 
-See [MCP compatibility](docs/MCP-COMPATIBILITY.md), [Contributing](CONTRIBUTING.md), [Security](SECURITY.md), [Changelog](CHANGELOG.md), and the [license proposal](docs/LICENSING.md).
+See [MCP compatibility](docs/MCP-COMPATIBILITY.md), [Contributing](CONTRIBUTING.md), [Security](SECURITY.md), [Changelog](CHANGELOG.md), and the [Apache 2.0 license](LICENSE). [Third-party notices](NOTICE) and [dependency licensing](docs/LICENSING.md).

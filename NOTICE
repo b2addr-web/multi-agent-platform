@@ -1,0 +1,7 @@
+Multi-Agent Platform
+Copyright 2026 Multi-Agent Platform contributors
+
+This project includes Noto Sans Arabic, distributed under the SIL Open Font
+License 1.1. The font's upstream copyright and license are preserved in
+src/platform_core/report_assets/OFL.txt. See docs/LICENSING.md for dependency
+information. Third-party components retain their own licenses.

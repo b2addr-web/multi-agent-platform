@@ -14,4 +14,6 @@ Start with the [quick start](../README.md#quick-start) and read the [verificatio
 
 The workflow covers one ISO week in SAR. Set up separate trusted processes for clients that should see different datasets. Desktop and client compatibility follow the evidence accompanying the release candidate. Unverified drill-through and client interactions are outside the supported scope.
 
-Release approval includes project licensing and confirmation of the published Git metadata. The proposed project license is Apache-2.0. The bundled font includes its own upstream license. [Dependency and distribution review](LICENSING.md)
+The project is licensed under Apache-2.0 with the maintainer's approval. The bundled font includes its own upstream license. Public release approval remains pending. [Dependency and distribution review](LICENSING.md)
+
+The [December agent and Desktop verification](AGENT-QUALITY.md) records 207 Windows tests, all 23 MCP calls, two installed local model evaluations, and 92 native DAX comparisons across Arabic and English. Scoped model assistance and bounded colloquial Arabic routing are included.
